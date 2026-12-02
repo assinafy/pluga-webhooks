@@ -58,7 +58,7 @@ test('template cannot send to a signer outside this workspace', async () => {
   await assert.rejects(runAction('create_document_from_template', client(m), { template_id: 'template1', body: { signers: [{ id: 'other', role_id: 'customer' }], editor_fields: [{ field_id: 'price', value: '20' }] } }), hasCode('SIGNER_NOT_FOUND')); m.done();
 });
 test('virtual request supports ordered signing, message, expiration and copy receivers', async () => {
-  const body = { method: 'virtual', signers: [{ id: 'signer1', step: 1 }], copy_receivers: ['copy1'], message: 'Test', expires_at: new Date(NOW + 7200000).toISOString() };
+  const body = { method: 'virtual', signers: [{ id: 'signer1', step: 1, sign_as: 'Witness' }], copy_receivers: ['copy1'], message: 'Test', expires_at: new Date(NOW + 7200000).toISOString() };
   const m = mock([workspaceStep(), { response: ok(readyDocument) }, { response: ok([signer, { id: 'copy1' }]) },
     { response: ok({ id: 'assignment1' }), check: jsonCheck('/documents/document1/assignments', body) }]);
   assert.equal((await runAction('request_signatures', client(m), { document_id: 'document1', body })).id, 'assignment1'); m.done();
@@ -100,9 +100,18 @@ test('expiration, enum and nested unsupported inputs are rejected before HTTP', 
   for (const body of [
     { method: 'virtual', signers: [{ id: 'signer1' }], expires_at: new Date(NOW + 1000).toISOString() },
     { method: 'invalid', signers: [{ id: 'signer1' }] },
+    { method: 'virtual', signers: [{ id: 'signer1', sign_as: 'InventedCapacity' }] },
     { method: 'virtual', signers: [{ id: 'signer1', unknown: 'value' }] },
   ]) await assert.rejects(runAction('request_signatures', client(m), { document_id: 'document1', body }));
   m.done();
+});
+
+test('signer capacities preserve assignment order and default capacity', async () => {
+  const capacities = [{ signer_id: 'signer1', sign_as: 'Witness' }, { signer_id: 'signer2', sign_as: 'Sign' }];
+  const m = mock([{ response: ok(capacities), check(url, init) {
+    assert.equal(url.pathname, '/v1/documents/document1/signer-capacities'); assert.equal(init.method, 'GET');
+  } }]);
+  assert.deepEqual(await client(m).get('/documents/document1/signer-capacities'), capacities); m.done();
 });
 test('dependent template lists filter editor roles and expose unique editor field IDs', async () => {
   const m = mock([workspaceStep(), { response: ok([template]) }, { response: ok([template]) }]);

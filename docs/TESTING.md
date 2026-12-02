@@ -9,7 +9,7 @@ npm run contract
 npm run test:coverage
 ```
 
-`check` executa lint/sintaxe, typecheck estrito, build e testes Node.js. A suíte usa transporte simulado e bloqueia acesso real à rede: não cria documentos, modifica endpoints ou envia convites. Os cenários cobrem API key/OAuth, isolamento de workspace/ambiente, todas as ações/listas, geometria collect, Email/WhatsApp/DigitalCertificate/IdDocumentFaceMatchBasic, combinações de canais em template/virtual/collect, CPF/CNPJ, revisão de identidade, limites, paginação, redirects, resultados desconhecidos de escrita, PKCE, refresh, revogação, segredo retornado na criação, endpoints múltiplos, assinaturas Standard Webhooks, rotação OAuth, signatários inline, termos/aditivos CLM, paginação por document_id, conflitos e eventos de contrato, teto de créditos, chave de idempotência, embedded, expansões de documentos/famílias, transição de segredos e recusa de refresh sem rotação, criação idempotente de envelopes, operações de gerenciamento/ZIP e rejeição de bodies JSON/multipart ambíguos.
+`check` executa lint/sintaxe, typecheck estrito, build e testes Node.js. A suíte usa transporte simulado e bloqueia acesso real à rede: não cria documentos, modifica endpoints ou envia convites. Os cenários cobrem API key/OAuth, isolamento de workspace/ambiente, recusa de criação de workspace, todas as ações/listas, capacidades `sign_as`, geometria collect, Email/WhatsApp/DigitalCertificate/IdDocumentFaceMatchBasic, combinações de canais em template/virtual/collect, CPF/CNPJ, revisão de identidade, limites, paginação, redirects, resultados desconhecidos de escrita, PKCE, refresh, revogação, segredo retornado na criação, endpoints múltiplos, assinaturas Standard Webhooks, eventos de prazo/lembrete/falha de entrega, rotação OAuth, signatários inline, termos/aditivos CLM, paginação por document_id, conflitos e eventos de contrato, teto de créditos, chave de idempotência, embedded, expansões de documentos/famílias, transição de segredos e recusa de refresh sem rotação, criação idempotente de envelopes, operações de gerenciamento/ZIP e rejeição de bodies JSON/multipart ambíguos.
 
 Use releases corrigidos das linhas suportadas: Node.js 22.23.4+, 24.22.1+ ou 26.12.1+. A matriz da CI resolve o patch mais recente de cada major.
 
@@ -37,7 +37,7 @@ O script lê workspace, inscrição legada, endpoints, catálogo de eventos e li
 2. Execute o smoke e confirme acesso ao workspace correto.
 3. Crie um contato fictício e confirme o ID retornado; a criação não envia convite.
 4. Envie um PDF sem efeito legal por multipart, consulte até metadata_ready e confira páginas/download original.
-5. Teste criação por modelo e assignments com os papéis e contatos corretos. Enviar assinatura notifica destinatários: use somente destinatários autorizados. Sem essa autorização, use a suíte local para Email/WhatsApp/certificados.
+5. Teste criação por modelo e assignments com os papéis e contatos corretos. Em um assignment, envie `sign_as`, consulte `/signer-capacities` e confirme a ordem e o valor padrão `Sign`. Enviar assinatura notifica destinatários: use somente destinatários autorizados. Sem essa autorização, use a suíte local para Email/WhatsApp/certificados.
 6. Configure seu próprio endpoint em slot disponível; preserve outros endpoints. Confirme segredo, assinatura do corpo original, timestamp e mensagem inválida rejeitada.
 7. Confira delivery history e execução no destino; HTTP 2xx no receptor não prova que a automação terminou.
 8. Repita o evento e teste a reserva persistente antes de ativar efeitos duplicáveis.

@@ -43,7 +43,7 @@ Insira a chave somente nos headers da conexão/requisição. Não use a chave na
 
 *Tela real da conexão usada no teste. A captura mostra uma ação Webhooks simples; para ações com listas de signatários, use HTTP Request no modo JSON conforme o passo 5.*
 
-O evento `document_ready` informa que o documento foi certificado, após assinaturas e revisões de identidade necessárias. Para acompanhar cada assinatura individual, use `signer_signed_document` em um fluxo separado.
+O evento `document_ready` informa que o documento foi certificado, após assinaturas e revisões de identidade necessárias. Para acompanhar cada assinatura individual, use `signer_signed_document` em um fluxo separado. O catálogo também oferece `document_expiring`, `document_expired`, `signature_reminder_sent` e `signature_request_delivery_failed`; confirme o documento por GET e não encaminhe contatos do payload a destinos que não precisem deles.
 
 ## 3. Configure o webhook na Assinafy
 
@@ -207,6 +207,8 @@ As duas chamadas de envio aceitam os mesmos métodos em `signers`. Use exatament
 | `Whatsapp` | `["Whatsapp"]` | Número E.164; recurso/créditos |
 | `DigitalCertificate` | `["Email"]` ou `["Whatsapp"]` | Assignment `virtual`, CPF/CNPJ, certificado ICP-Brasil A1/A3 e recurso do plano; um signatário por passo |
 | `IdDocumentFaceMatchBasic` | `["Email"]` ou `["Whatsapp"]` | CPF, recurso ID Document + Face Match; captura consentida pelo signatário |
+
+Em `request_signatures`, `sign_as` pode registrar a capacidade do signatário, como `Witness`, `Party`, `Buyer` ou `Seller`; omissão e null equivalem a `Sign`. Consulte GET `/documents/DOCUMENT_ID/signer-capacities` para ler os valores efetivos na ordem do assignment. A capacidade não aparece no retorno de criação nem no webhook.
 
 Biometria usa foto do documento, foto com o documento e prova de vida na interface da Assinafy. Não envie imagens ou dados biométricos à Pluga. Se a verificação ficar InReview, o signatário ainda pode assinar; o documento aguarda `pending_identity_review` até a conta aprovar todas as revisões. Rejeitar uma revisão cancela o documento. Confirme sempre `certificated` antes de baixar o arquivo final. Consulte o catálogo do ambiente para eventos de identidade e os endpoints de estimativa de custo antes de envios cobrados.
 

@@ -186,7 +186,7 @@ test('failing response cleanup preserves redacted redirect and size errors', asy
   });
   for (const method of ['GET', 'POST']) {
     const m = mock([{ response: new Response(body(), { status: 302, headers: { Location: 'https://example.com' } }) }]);
-    await assert.rejects(client(m).envelope(method, '/accounts'), error =>
+    await assert.rejects(client(m).envelope(method, method === 'GET' ? '/accounts' : '/accounts/workspace1/signers'), error =>
       error.code === (method === 'GET' ? 'REDIRECT_BLOCKED' : 'MUTATION_OUTCOME_UNKNOWN') && !error.message.includes('private-token'));
     m.done();
   }

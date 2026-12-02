@@ -77,6 +77,12 @@ test('signer/template events and new event types do not invent a document ID', (
     assert.equal(normalizeEvent({ ...event, event: name, object: { id: 'resource1' } }, 'workspace_example').document_id, undefined);
   }
 });
+test('deadline and delivery events normalize as document events without exposing recipients', () => {
+  for (const name of ['document_expiring', 'document_expired', 'signature_reminder_sent', 'signature_request_delivery_failed']) {
+    const normalized = normalizeEvent({ ...event, event: name, payload: { signer_email: 'private@example.com' } }, 'workspace_example');
+    assert.equal(normalized.document_id, 'document_example'); assert.equal(JSON.stringify(normalized).includes('private'), false);
+  }
+});
 test('local inbound acceptance: webhook triggers an authenticated document read before using status', async () => {
   const incoming = { ...event, account_id: 'workspace1', object: { ...event.object, id: 'document1', account_id: 'workspace1' } };
   const normalized = normalizeEvent(incoming, 'workspace1');

@@ -44,6 +44,12 @@ try {
     assert.ok(spec.paths[`/v1${request.path}`]?.[request.method.toLowerCase()], `Missing request: ${request.id}`);
   }
   assert.deepEqual(Object.keys(spec.webhooks ?? {}).sort(), [...contract.webhookEvents].sort(), 'Changed webhook event catalog');
+  const documentEvents = Object.entries(spec.webhooks ?? {}).filter(([, webhook]) => {
+    const content = webhook.post?.requestBody?.content?.['application/json'];
+    return [content?.example, ...Object.values(content?.examples ?? {}).map(example => example.value)]
+      .some(example => example?.object?.type === 'Document');
+  }).map(([name]) => name).sort();
+  assert.deepEqual(documentEvents, [...contract.documentEvents].sort(), 'Changed document webhook classification');
   assert.deepEqual(structural(spec.components.securitySchemes), structural(contract.securitySchemes), 'Changed security schemes');
   for (const [name, path, method] of [
     ['webhookSubscriptionInput', '/v1/accounts/{accountId}/webhooks/subscriptions', 'put'],

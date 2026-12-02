@@ -85,6 +85,8 @@ export class AssinafyClient {
   async envelope<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH', path: string, options: RequestOptions = {}): Promise<{ data: T; headers: Headers }> {
     invariant(options.json === undefined || options.form === undefined,
       'INVALID_INPUT', 'Choose either a JSON body or multipart form data.');
+    invariant(method !== 'POST' || path !== '/accounts',
+      'UNSUPPORTED_OPERATION', 'Workspace creation is not supported by this integration client.');
     if (options.idempotencyKey !== undefined) {
       checkIdempotencyKey(options.idempotencyKey);
       invariant(method === 'POST' && /^\/accounts\/[^/]+\/(?:templates\/[^/]+\/documents|envelopes)$/.test(path),

@@ -129,3 +129,9 @@ test('ambiguous multipart and JSON bodies fail before any request is sent', asyn
   await assert.rejects(c.envelope('POST', '/accounts/workspace1/documents', { json: { name: 'Example' }, form: new FormData() }), hasCode('INVALID_INPUT'));
   m.done();
 });
+
+test('workspace creation is not exposed by the integration client', async () => {
+  const m = mock([]);
+  await assert.rejects(new AssinafyClient(credentials, m.runtime).post('/accounts', { name: 'Example' }), hasCode('UNSUPPORTED_OPERATION'));
+  m.done();
+});

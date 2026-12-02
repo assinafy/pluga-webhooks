@@ -32,14 +32,14 @@ O timeout padrão é 30 segundos; aceita 1–120000 ms. `maxPages` tem padrão 2
 | `accountPath(suffix)` | Consulta workspace quando necessário | `/accounts/ACCOUNT_ID` + suffix; use somente suffix definido pela aplicação |
 | `get(path, query?)` | GET autenticado, query codificada | `data` do envelope, com tipo genérico escolhido pelo chamador |
 | `envelope(method, path, options?)` | GET/POST/PUT/PATCH/DELETE; opções `query`, `json` ou `form`; `idempotencyKey?` na criação por modelo ou de envelope | `{data, headers}`; exige status do envelope igual ao HTTP |
-| `post(path, json, idempotencyKey?)` | POST JSON autenticado | Recurso em `data`, com ID válido; use para criações |
+| `post(path, json, idempotencyKey?)` | POST JSON autenticado, exceto criação de workspace em `/accounts` | Recurso em `data`, com ID válido; use para criações suportadas |
 | `upload(path, form)` | POST multipart autenticado | Recurso criado em `data`, com ID válido; boundary gerado pelo transporte |
 | `list(path, query?, idKey?)` | GET paginado com 50 registros por página | Lista completa; `idKey` é `id` por padrão ou `document_id` para contratos; falha se páginas forem inconsistentes ou o orçamento acabar |
 | `binary(path)` | GET com negociação de JSON/PDF/ZIP/bytes | `Uint8Array`; rejeita páginas JSON/HTML e redirects não autorizados |
 
 `json` e `form` são mutuamente exclusivos; uma chamada com ambos falha antes de acessar a rede.
 
-Os paths de recursos aceitos começam com `/accounts`, `/documents` ou `/webhooks`. Não forneça URL completa nem path codificado. Os métodos de baixo nível não aplicam as regras de uma ação específica; `runAction` faz os preflights de documento, contatos, papéis e geometria. Não há replay automático.
+Os paths de recursos aceitos começam com `/accounts`, `/documents` ou `/webhooks`. Não forneça URL completa nem path codificado. `POST /accounts` é recusado: este cliente seleciona workspaces existentes e não cria contas. Os demais métodos de baixo nível não aplicam as regras de uma ação específica; `runAction` faz os preflights de documento, contatos, papéis e geometria. Não há replay automático.
 
 ### Upload e download
 
@@ -50,7 +50,7 @@ const created = await client.upload(await client.accountPath('/documents'), form
 const bytes = await client.binary(`/documents/${created.id}/download/original`);
 ```
 
-A resposta do upload é um Document, inicialmente em processamento, com pages e sem assignment. A criação por modelo inclui assignment (null inicialmente). has_contract aparece somente na consulta individual autenticada pelo workspace quando disponível; sua ausência significa desconhecido. O download retorna os bytes, sem envelope JSON. Escolha o artefato pela disponibilidade em `document.artifacts`: `original`, `certificated`, `certificate-page`, `pades` ou `bundle` em `/documents/DOCUMENT_ID/download/ARTEFATO`; `thumbnail` em `/documents/DOCUMENT_ID/thumbnail`, como JPEG.
+O multipart aceita PDF, DOC, DOCX ou ODT; use o MIME type e nome reais do arquivo. A resposta é um Document inicialmente em processamento, com pages e sem assignment. A criação por modelo inclui assignment (null inicialmente). has_contract aparece somente na consulta individual autenticada pelo workspace quando disponível; sua ausência significa desconhecido. O download retorna os bytes, sem envelope JSON. Escolha o artefato pela disponibilidade em `document.artifacts`: `original`, `certificated`, `certificate-page`, `pades` ou `bundle` em `/documents/DOCUMENT_ID/download/ARTEFATO`; `thumbnail` em `/documents/DOCUMENT_ID/thumbnail`, como JPEG.
 
 ## Envelopes de documentos
 
@@ -84,6 +84,8 @@ Os mesmos valores são aceitos em `signers` de `request_signatures` (virtual/col
 
 Exatamente um canal por signatário. Sem os dois campos, usa Email. Só o canal infere a verificação correspondente; só a verificação infere o canal correspondente para Email/Whatsapp e Email para certificado/biometria. O cliente verifica a forma do contato; a API valida CPF/CNPJ, disponibilidade do recurso e créditos. Consulte POST `/documents/DOCUMENT_ID/assignments/estimate-cost` ou POST `/accounts/ACCOUNT_ID/templates/TEMPLATE_ID/documents/estimate-cost` antes de envios cobrados.
 
+Em `request_signatures`, `sign_as` é opcional e aceita `Sign`, `Approve`, `Acknowledge`, `Party`, `Witness`, `Intervening`, `Receipt`, `IssuerEndorserGuarantor`, `IssuerEndorserGuarantorSurety`, `Surety`, `PartySurety`, `JointDebtor`, `PartyJointDebtor`, `ContractingParty`, `ContractedParty`, `Landlord`, `Tenant`, `Buyer`, `Seller`, `AttorneyInFact`, `LegalRepresentative`, `Employer` ou `Employee`; `null` e omissão equivalem a `Sign`. A capacidade fica imutável no assignment e é lida por GET `/documents/DOCUMENT_ID/signer-capacities`, na mesma ordem dos signatários. Ela não aparece no retorno do assignment nem nos webhooks.
+
 `DigitalCertificate` exige assignment `virtual`. Em `request_signatures`, use `method: "virtual"`. Em `create_document_from_template`, use um modelo sem campos posicionados para papéis Signer; esses campos fazem o modelo gerar um assignment `collect`. O SDK rejeita as duas combinações incompatíveis antes do envio com `DIGITAL_CERTIFICATE_REQUIRES_VIRTUAL`.
 
 ### Limite de créditos e criação idempotente
@@ -95,7 +97,7 @@ A estimativa usa `client.envelope('POST', path, { json: body })` e não envia co
 ```json
 {
   "method": "virtual",
-  "signers": [{ "verification_method": "Whatsapp", "notification_methods": ["Whatsapp"] }]
+  "signers": [{ "verification_method": "Whatsapp", "notification_methods": ["Whatsapp"], "sign_as": "Witness" }]
 }
 ```
 
@@ -141,7 +143,7 @@ const sent = await runAction('create_document_from_template', client, {
 
 ### Assinatura incorporada
 
-`embedded: true` em um papel Signer ou signer de assignment permite assinatura em iframe com Email ou Whatsapp. A notificação normal continua sendo enviada; `signing_urls` retorna `{ "signer_id": "SIGNER_ID", "url": null, "embedded": true }`. Certificado e biometria não aceitam embedded. O plano precisa de Embed; consulte `client.get(await client.accountPath(''), { expand: 'signing_features' })`. O campo signing_features informa DigitalCertificate, VerificationIdDocumentFaceMatchBasic, WhatsappNotification, VerificationBypass e Embed como booleanos; a API ainda verifica plano e saldo no envio. Bypass não é uma seleção publicada no schema das quatro ações deste kit.
+`embedded: true` em um papel Signer ou signer de assignment permite assinatura em iframe com Email ou Whatsapp. A notificação normal continua sendo enviada; `signing_urls` retorna `{ "signer_id": "SIGNER_ID", "url": null, "embedded": true }`. Certificado e biometria não aceitam embedded. O plano precisa de Embed; consulte `client.get(await client.accountPath(''), { expand: 'signing_features' })`. O campo signing_features informa DigitalCertificate, VerificationIdDocumentFaceMatchBasic, WhatsappNotification e Embed como booleanos; a API ainda verifica plano e saldo no envio.
 
 Registre as origens do seu frontend com API key: POST `/accounts/ACCOUNT_ID/embed-origins` e PUT `.../embed-origins/ORIGIN_ID` usam o mesmo request completo:
 
@@ -316,6 +318,8 @@ O helper legado exige `is_active: true` e configuração completa; alteração d
 
 Sem `webhookId`, a chave termina no ID da atividade. `document_id` aparece somente para eventos conhecidos de documento, com `object.type: Document`; `status` aparece quando fornecido. Eventos novos são tolerados sem inventar document ID. O helper não autentica mensagens nem implementa deduplicação persistente.
 
+Também são eventos de documento `document_expiring` (prazo menor que 24 horas), `document_expired`, `signature_reminder_sent` e `signature_request_delivery_failed`. Os dois últimos podem trazer contato no payload original; `normalizeEvent` omite esse payload e conserva apenas o ID e estado do documento.
+
 ### Rotação com período de transição
 
 ```js
@@ -456,7 +460,7 @@ Respostas de gravação incompatíveis com a configuração solicitada também t
 - `API_ERROR`: status HTTP, sem replay; leituras 429/5xx podem ser repetidas depois do intervalo.
 - `MUTATION_OUTCOME_UNKNOWN`: escrita com resposta incerta; confira o workspace antes de replay.
 - `OAUTH_OUTCOME_UNKNOWN`: troca possivelmente concluída; não reutilize code/refresh token automaticamente.
-- `INVALID_INPUT`, `INVALID_ID`, `INVALID_CREDENTIALS`, `INVALID_RUNTIME`: corrigir configuração/input.
+- `INVALID_INPUT`, `INVALID_ID`, `INVALID_CREDENTIALS`, `INVALID_RUNTIME`, `UNSUPPORTED_OPERATION`: corrigir configuração/input; criação de workspace não faz parte deste cliente.
 - `WORKSPACE_ACCESS_DENIED`, `SIGNER_NOT_FOUND`, `INVALID_CONTACT`, `INVALID_GOVERNMENT_ID`: corrigir conexão ou contato.
 - `TEMPLATE_NOT_READY`, `INVALID_ROLE_MAPPING`, `INVALID_EDITOR_FIELDS`, `DOCUMENT_NOT_READY`, `ALREADY_SENT`, `INVALID_ENTRIES`, `INVALID_VERIFICATION`, `DIGITAL_CERTIFICATE_REQUIRES_VIRTUAL`: corrigir estado, método ou mapeamento.
 - `INVALID_RESPONSE`, `PAGINATION_LIMIT`, `PAGINATION_INCONSISTENT`, `RESPONSE_TOO_LARGE`, `REDIRECT_BLOCKED`, `INVALID_FILE_RESPONSE`, `TRANSPORT_ERROR`: revisar resposta/limites/transporte.
@@ -760,7 +764,8 @@ Request JSON:
         "Email"
       ],
       "step": 1,
-      "embedded": false
+      "embedded": false,
+      "sign_as": "Witness"
     }
   ],
   "entries": [
@@ -914,6 +919,23 @@ Response HTTP:
     "document_id": "DOCUMENT_ID",
     "created_at": "2026-10-28T12:00:00Z"
   }
+}
+```
+
+### Capacidades dos signatários
+
+GET `/documents/DOCUMENT_ID/signer-capacities`, sem body, retorna a capacidade efetiva de cada signatário na ordem do assignment. Antes do envio, `data` é uma lista vazia. A leitura exige acesso ao documento e aceita API key ou OAuth `documents:read`.
+
+```json
+{
+  "status": 200,
+  "message": "",
+  "data": [
+    {
+      "signer_id": "SIGNER_ID",
+      "sign_as": "Witness"
+    }
+  ]
 }
 ```
 

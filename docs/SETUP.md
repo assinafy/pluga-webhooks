@@ -55,7 +55,7 @@ Os IDs ilustrativos em `recipes/requests.json` devem ser substituídos por IDs d
 
 `POST /documents/{documentId}/assignments`
 
-Leia antes `GET /documents/{documentId}`. Confirme `data.account_id`, ausência de uma solicitação existente e estado compatível. Use `method: "virtual"` e `signers: [{"id":"ID_DO_SIGNATARIO", "verification_method":"Email", "notification_methods":["Email"]}]`.
+Leia antes `GET /documents/{documentId}`. Confirme `data.account_id`, ausência de uma solicitação existente e estado compatível. Use `method: "virtual"` e `signers: [{"id":"ID_DO_SIGNATARIO", "verification_method":"Email", "notification_methods":["Email"], "sign_as":"Witness"}]`; omita `sign_as` para assinatura comum. Depois do envio, GET `/documents/{documentId}/signer-capacities` confirma as capacidades efetivas na ordem do assignment.
 
 O modo `collect` exige campos posicionados em páginas e está validado no cliente de referência. O fluxo inicial usa `virtual`; use corpo JSON completo também para `collect`.
 

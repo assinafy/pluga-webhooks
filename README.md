@@ -33,7 +33,7 @@ const client = new AssinafyClient({
 await client.workspace();
 ```
 
-Cada cliente confirma o workspace em `GET /accounts`. Para contas de clientes, prefira OAuth2; o ID selecionado não reduz os privilégios de uma API key.
+Cada cliente confirma o workspace em `GET /accounts`. O kit não cria workspaces e recusa `POST /accounts`. Para contas de clientes, prefira OAuth2; o ID selecionado não reduz os privilégios de uma API key.
 
 ## Fluxo completo
 
@@ -76,7 +76,7 @@ const sent = await runAction('create_document_from_template', client, {
 });
 ```
 
-Para PDF, use multipart sem definir `Content-Type`; o transporte cria o boundary. Aguarde `uploaded → metadata_processing → metadata_ready`. `virtual` aceita o processamento em andamento; `collect` exige páginas prontas e campos em pixels do raster a 150 DPI.
+Para PDF, DOC, DOCX ou ODT, use multipart sem definir `Content-Type`; o transporte cria o boundary. Aguarde `uploaded → metadata_processing → metadata_ready`. `virtual` aceita o processamento em andamento; `collect` exige páginas prontas e campos em pixels do raster a 150 DPI.
 
 ```js
 const form = new FormData();
@@ -97,7 +97,7 @@ Para enviar vários PDFs juntos, aguarde `metadata_ready` em todos e crie um env
 | `DigitalCertificate` | `Email` ou `Whatsapp` | `virtual`, CPF/CNPJ, ICP-Brasil A1/A3 e um signatário por passo |
 | `IdDocumentFaceMatchBasic` | `Email` ou `Whatsapp` | CPF e recurso ID Document + Face Match |
 
-Use exatamente um canal em `notification_methods`. Certificado digital não funciona com `collect` nem com modelo que tenha campos Signer posicionados. `embedded: true` aceita Email/Whatsapp e usa sessão curta em iframe, emitida pelo backend com API key. Na biometria, a captura consentida ocorre na interface da Assinafy; não envie imagens no payload. `InReview` pode levar o documento a `pending_identity_review` até aprovação ou rejeição.
+Use exatamente um canal em `notification_methods`. Em assignments, `sign_as` registra a capacidade jurídica (`Witness`, `Party`, `Buyer` etc.); omissão ou null equivale a `Sign`, e GET `/documents/DOCUMENT_ID/signer-capacities` confirma o valor efetivo. Certificado digital não funciona com `collect` nem com modelo que tenha campos Signer posicionados. `embedded: true` aceita Email/Whatsapp e usa sessão curta em iframe, emitida pelo backend com API key. Na biometria, a captura consentida ocorre na interface da Assinafy; não envie imagens no payload. `InReview` pode levar o documento a `pending_identity_review` até aprovação ou rejeição.
 
 ### 4. Receba e autentique eventos
 
@@ -113,7 +113,7 @@ const event = normalizeEvent(JSON.parse(rawBody), accountId, request.headers.get
 
 Para trocar a chave com transição de 24 horas, use `rotateWebhookSecret(client, endpointId, { keep_previous: true })` e guarde o novo segredo. Verifique o corpo original e os headers `webhook-id`, `webhook-timestamp` e `webhook-signature`. Reserve `event.deduplication_key` atomicamente antes de efeitos repetíveis; o helper não mantém armazenamento. Se a Pluga não expuser corpo e headers originais, verifique em um receptor próprio antes de encaminhar.
 
-Eventos podem repetir e chegar fora de ordem. `document_ready` ocorre após certificação e revisões exigidas; `signer_signed_document` representa uma assinatura individual. Sempre confirme `object.id` por GET autenticado.
+Eventos podem repetir e chegar fora de ordem. `document_ready` ocorre após certificação e revisões exigidas; `signer_signed_document` representa uma assinatura individual. `document_expiring`, `document_expired`, `signature_reminder_sent` e `signature_request_delivery_failed` também identificam o documento; o normalizador não repassa dados de contato do payload. Sempre confirme `object.id` por GET autenticado.
 
 ### 5. Confirme e baixe
 

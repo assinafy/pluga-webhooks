@@ -7,7 +7,8 @@ import { spawnSync } from 'node:child_process';
 import contract from '../src/contract.json' with { type: 'json' };
 
 test('contract checks preserve response properties named description while ignoring annotation text', async () => {
-  const spec = { paths: {}, webhooks: Object.fromEntries(contract.webhookEvents.map(event => [event, {}])),
+  const spec = { paths: {}, webhooks: Object.fromEntries(contract.webhookEvents.map(event => [event,
+    { post: { requestBody: { content: { 'application/json': { example: { object: { type: contract.documentEvents.includes(event) ? 'Document' : 'Signer' } } } } } } }])),
     components: { schemas: structuredClone(contract.schemas), securitySchemes: contract.securitySchemes },
     servers: [{ url: 'https://api.assinafy.com.br' }, { url: 'https://sandbox.assinafy.com.br' }] };
   for (const row of contract.operations) {
@@ -43,9 +44,14 @@ test('contract checks preserve response properties named description while ignor
     list.security = [];
     assert.match((await check(1)).stderr, /Changed authentication/);
     list.security = security;
+    const contractUpdated = spec.webhooks.document_contract_updated;
     delete spec.webhooks.document_contract_updated;
     assert.match((await check(1)).stderr, /Changed webhook event catalog/);
-    spec.webhooks.document_contract_updated = {};
+    spec.webhooks.document_contract_updated = contractUpdated;
+    const uploaded = spec.webhooks.document_uploaded;
+    spec.webhooks.document_uploaded = { post: { requestBody: { content: { 'application/json': { example: { object: { type: 'Signer' } } } } } } };
+    assert.match((await check(1)).stderr, /Changed document webhook classification/);
+    spec.webhooks.document_uploaded = uploaded;
     spec.components.schemas.WebhookEventType.properties.description = { type: 'number' };
     const failed = await check(1);
     assert.match(failed.stderr, /Changed schema: WebhookEventType/);

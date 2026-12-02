@@ -246,6 +246,22 @@
       }
     },
     {
+      "id": "get_signer_capacities",
+      "name": "Consultar capacidades dos signatários",
+      "method": "GET",
+      "path": "/documents/{documentId}/signer-capacities",
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": [
+          {
+            "signer_id": "SIGNER_ID",
+            "sign_as": "Witness"
+          }
+        ]
+      }
+    },
+    {
       "id": "create_document_from_template",
       "name": "Criar e enviar documento a partir de modelo",
       "method": "POST",
@@ -380,7 +396,8 @@
             "notification_methods": [
               "Email"
             ],
-            "embedded": false
+            "embedded": false,
+            "sign_as": "Witness"
           }
         ],
         "max_total_credits": 1.5

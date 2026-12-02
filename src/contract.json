@@ -21,7 +21,7 @@
             "example": "signer@example.com"
           },
           "whatsapp_phone_number": {
-            "description": "E.164; normalized on save.",
+            "description": "E.164; normalized on save. A number written with `+` is read with the country code it names first, and as Brazilian if it isn't valid there; one without `+` is read as a Brazilian area code and number first.",
             "type": "string",
             "example": "+5548999990000"
           },
@@ -179,7 +179,7 @@
                   "example": "+5548999999999"
                 },
                 "verification_method": {
-                  "description": "Verification method for this signer. If provided without notification_methods, the notification method is inferred. Defaults to Email. `DigitalCertificate` has the signer sign with their own ICP-Brasil certificate — it requires the Digital Certificate feature, the signer must have a CPF or CNPJ in `government_id` (a CPF requires that person's certificate; a CNPJ requires an e-CNPJ for that company), must be alone in its signing step, and is charged 0.5 credits per signer. It is refused with `400` when the template has placed signer fields, because certificate signers sign only virtual assignments. `IdDocumentFaceMatchBasic` verifies the signer from a photo of their government ID, a photo of them holding it and a liveness check — it requires the ID Document + Face Match feature, the signer must have a valid CPF in `government_id`, and is charged a per-signer fee. Only applies to signers (not copy receivers).",
+                  "description": "Verification method for this signer. If provided without notification_methods, the notification method is inferred. Defaults to Email. `DigitalCertificate` has the signer sign with their own ICP-Brasil certificate — it requires the Digital Certificate feature, the signer must have a CPF or CNPJ in `government_id` (a CPF requires that person's certificate; a CNPJ requires an e-CNPJ for that company), must be alone in its signing step, and is charged 0.45 credits per signer. It is refused with `400` when the template has placed signer fields, because certificate signers sign only virtual assignments. `IdDocumentFaceMatchBasic` verifies the signer from a photo of their government ID, a photo of them holding it and a liveness check — it requires the ID Document + Face Match feature, the signer must have a valid CPF in `government_id`, and is charged a per-signer fee. Only applies to signers (not copy receivers).",
                   "type": "string",
                   "enum": [
                     "Email",
@@ -214,7 +214,7 @@
             }
           },
           "editor_fields": {
-            "description": "Values for the fields placed on the template's `Editor` role, baked into the generated document. The `Editor` role takes no `signers` entry: it is filled only through this list. Every field placed on it needs an entry with a non-empty `value` (`400` otherwise); when it has no fields, send nothing. In `signers`, every `Signer` role needs an entry (`400` otherwise), and a `CopyReceiver` role takes an entry only for someone who should receive the certified document; a copy receiver's `verification_method`, `notification_methods` and `step` are ignored.",
+            "description": "Values for the fields placed on the template's `Editor` role, baked into the generated document. The `Editor` role takes no `signers` entry: it is filled only through this list. Every field placed on it needs an entry with a non-empty `value` (`400` otherwise); when it has no fields, send nothing. A CPF field's value written in digits must be a valid CPF (`400` naming the field); other text is stamped as given. In `signers`, every `Signer` role needs an entry (`400` otherwise), and a `CopyReceiver` role takes an entry only for someone who should receive the certified document; a copy receiver's `verification_method`, `notification_methods` and `step` are ignored.",
             "type": "array",
             "items": {
               "required": [
@@ -354,7 +354,7 @@
                   "example": "615605f50e968054a5b7c9b8"
                 },
                 "verification_method": {
-                  "description": "How the signer's identity is verified before signing. `Email` (default) sends a one-time code to the signer's email; `Whatsapp` sends the code over WhatsApp — the verification itself is not billed, but it requires the WhatsApp notification channel, so the signer costs 0.45 credits (available only on paid subscriptions); `DigitalCertificate` has the signer sign with their own ICP-Brasil certificate (A1/A3) — it requires the Digital Certificate feature, the signer must have a CPF or CNPJ in `government_id`, must be alone in its signing step, needs `method: virtual` (a `collect` assignment with a `DigitalCertificate` signer returns `400`), and is charged 0.5 credits per signer. A CPF requires that person's certificate (an e-CPF, or an e-CNPJ naming them as legal representative); a CNPJ requires an e-CNPJ for that company, from any of its representatives. `IdDocumentFaceMatchBasic` verifies the signer from a photo of their government ID, a photo of them holding it and a liveness check — it requires the ID Document + Face Match feature, the signer must have a valid CPF in `government_id`, and is charged a per-signer fee. Omit to default to `Email`.",
+                  "description": "How the signer's identity is verified before signing. `Email` (default) sends a one-time code to the signer's email; `Whatsapp` sends the code over WhatsApp — the verification itself is not billed, but it requires the WhatsApp notification channel, so the signer costs 0.45 credits (available only on paid subscriptions); `DigitalCertificate` has the signer sign with their own ICP-Brasil certificate (A1/A3) — it requires the Digital Certificate feature, the signer must have a CPF or CNPJ in `government_id`, must be alone in its signing step, needs `method: virtual` (a `collect` assignment with a `DigitalCertificate` signer returns `400`), and is charged 0.45 credits per signer. A CPF requires that person's certificate (an e-CPF, or an e-CNPJ naming them as legal representative); a CNPJ requires an e-CNPJ for that company, from any of its representatives. `IdDocumentFaceMatchBasic` verifies the signer from a photo of their government ID, a photo of them holding it and a liveness check — it requires the ID Document + Face Match feature, the signer must have a valid CPF in `government_id`, and is charged a per-signer fee. Omit to default to `Email`.",
                   "type": "string",
                   "enum": [
                     "Email",
@@ -386,6 +386,40 @@
                 "step": {
                   "type": "integer",
                   "example": 1
+                },
+                "sign_as": {
+                  "description": "The capacity the signer signs in (\"assinar como\"): a party, a witness, a guarantor… `Sign`, plain signing, when left out or `null`. Any other value prints on the signer's row of the certificate page as the sender's statement (for `Witness`, \"Indicado pelo remetente como testemunha\"); neither the invitation nor the signing page shows it. Fixed once the assignment is created and read back with **Get signer capacities**; no other answer or webhook carries it. Matched exactly; anything else, or two values for one signer, answers `400`.",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "Sign",
+                    "Approve",
+                    "Acknowledge",
+                    "Party",
+                    "Witness",
+                    "Intervening",
+                    "Receipt",
+                    "IssuerEndorserGuarantor",
+                    "IssuerEndorserGuarantorSurety",
+                    "Surety",
+                    "PartySurety",
+                    "JointDebtor",
+                    "PartyJointDebtor",
+                    "ContractingParty",
+                    "ContractedParty",
+                    "Landlord",
+                    "Tenant",
+                    "Buyer",
+                    "Seller",
+                    "AttorneyInFact",
+                    "LegalRepresentative",
+                    "Employer",
+                    "Employee",
+                    null
+                  ],
+                  "example": "Witness"
                 }
               },
               "type": "object"
@@ -524,7 +558,7 @@
           "example": "signer@example.com"
         },
         "whatsapp_phone_number": {
-          "description": "E.164 format; normalized on save.",
+          "description": "E.164 format; normalized on save. A number written with `+` is read with the country code it names first, and as Brazilian if it isn't valid there; one without `+` is read as a Brazilian area code and number first.",
           "type": [
             "string",
             "null"
@@ -724,6 +758,7 @@
           ]
         },
         "tags": {
+          "description": "The workspace's labels on the document. Always empty when the signer reads it with their code.",
           "type": "array",
           "items": {
             "properties": {
@@ -872,12 +907,11 @@
           "type": "object"
         },
         "signing_features": {
-          "description": "Only with `?expand=signing_features` on `GET /v1/accounts/{accountId}`: which signing features the workspace's subscription includes now (its plan's and any granted to it), so a client offers only the identity checks and notices it can use. `DigitalCertificate` and `VerificationIdDocumentFaceMatchBasic` gate the `DigitalCertificate` and `IdDocumentFaceMatchBasic` verification methods, `WhatsappNotification` the `Whatsapp` notification method (and so the `Whatsapp` verification method), and `VerificationBypass` the `Bypass` verification method. `false` means creating an assignment, or a document from a template, with that method (or estimating its cost) answers `403`. `Embed` gates embedded signing: with `false`, the embed origins endpoints, `\"embedded\": true` on a signer and minting an embed session answer `403` with code `PlanRestricted`. `true` is not a promise: credits, the assignment's own rules (a `DigitalCertificate` signer needs a `virtual` assignment) and a change of plan still apply. Requires the `account:read` OAuth scope.",
+          "description": "Only with `?expand=signing_features` on `GET /v1/accounts/{accountId}`: which signing features the workspace's subscription includes now (its plan's and any granted to it), so a client offers only the identity checks and notices it can use. `DigitalCertificate` and `VerificationIdDocumentFaceMatchBasic` gate the `DigitalCertificate` and `IdDocumentFaceMatchBasic` verification methods, `WhatsappNotification` the `Whatsapp` notification method (and so the `Whatsapp` verification method). `false` means creating an assignment, or a document from a template, with that method (or estimating its cost) answers `403`. `Embed` gates embedded signing: with `false`, the embed origins endpoints, `\"embedded\": true` on a signer and minting an embed session answer `403` with code `PlanRestricted`. `true` is not a promise: credits, the assignment's own rules (a `DigitalCertificate` signer needs a `virtual` assignment) and a change of plan still apply. Requires the `account:read` OAuth scope.",
           "required": [
             "DigitalCertificate",
             "VerificationIdDocumentFaceMatchBasic",
             "WhatsappNotification",
-            "VerificationBypass",
             "Embed"
           ],
           "properties": {
@@ -895,11 +929,6 @@
               "description": "Sending signature requests by WhatsApp.",
               "type": "boolean",
               "example": true
-            },
-            "VerificationBypass": {
-              "description": "Signing without a verification code (the `Bypass` verification method).",
-              "type": "boolean",
-              "example": false
             },
             "Embed": {
               "description": "Embedded signing: the signing screen inside your own app (see **Embedded Signing Guide**).",
@@ -946,6 +975,7 @@
           "type": "boolean"
         },
         "is_active": {
+          "description": "Whether the field is offered for new placements: the field list leaves an inactive one out unless `include_inactive` is set. Documents and templates already using an inactive field keep working: its values are still validated and signed.",
           "type": "boolean"
         },
         "is_required": {
@@ -3284,70 +3314,6 @@
       ]
     },
     {
-      "method": "POST",
-      "path": "/accounts",
-      "requestBody": {
-        "required": true,
-        "content": {
-          "application/json": {
-            "schema": {
-              "required": [
-                "name"
-              ],
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "example": "Acme Inc."
-                },
-                "notification_sender_type": {
-                  "description": "Who signers see as the notification sender for documents in this account. `User` (default) shows the document owner's name; `Account` shows this account's name.",
-                  "type": "string",
-                  "enum": [
-                    "User",
-                    "Account"
-                  ],
-                  "example": "Account"
-                }
-              },
-              "type": "object"
-            }
-          }
-        }
-      },
-      "response": {
-        "description": "The created account",
-        "content": {
-          "application/json": {
-            "schema": {
-              "type": "object",
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/Envelope"
-                },
-                {
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/Account"
-                    }
-                  },
-                  "type": "object"
-                }
-              ]
-            }
-          }
-        }
-      },
-      "parameters": [],
-      "security": [
-        {
-          "bearerAuth": []
-        },
-        {
-          "apiKeyAuth": []
-        }
-      ]
-    },
-    {
       "method": "GET",
       "path": "/accounts/{accountId}/documents",
       "requestBody": null,
@@ -3485,7 +3451,7 @@
               ],
               "properties": {
                 "file": {
-                  "description": "The PDF file to upload.",
+                  "description": "The file to upload: PDF, DOC, DOCX or ODT.",
                   "type": "string",
                   "format": "binary"
                 }
@@ -3932,7 +3898,7 @@
                   "example": "signer@example.com"
                 },
                 "whatsapp_phone_number": {
-                  "description": "E.164; normalized on save.",
+                  "description": "E.164; normalized on save. A number written with `+` is read with the country code it names first, and as Brazilian if it isn't valid there; one without `+` is read as a Brazilian area code and number first.",
                   "type": "string",
                   "example": "+5548999990000"
                 },
@@ -5290,6 +5256,39 @@
                         ],
                         "example": "Whatsapp"
                       },
+                      "sign_as": {
+                        "description": "Checked as **Create assignment** checks it (`400` for anything else); `null` reads as `Sign`; it doesn't change the price.",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "Sign",
+                          "Approve",
+                          "Acknowledge",
+                          "Party",
+                          "Witness",
+                          "Intervening",
+                          "Receipt",
+                          "IssuerEndorserGuarantor",
+                          "IssuerEndorserGuarantorSurety",
+                          "Surety",
+                          "PartySurety",
+                          "JointDebtor",
+                          "PartyJointDebtor",
+                          "ContractingParty",
+                          "ContractedParty",
+                          "Landlord",
+                          "Tenant",
+                          "Buyer",
+                          "Seller",
+                          "AttorneyInFact",
+                          "LegalRepresentative",
+                          "Employer",
+                          "Employee",
+                          null
+                        ]
+                      },
                       "notification_methods": {
                         "description": "The notification channel to price — exactly one per signer, subject to the same pairing rules as **Create assignment**. `Whatsapp` costs 0.45 credits per signer. Omit it to have it inferred from `verification_method`.",
                         "type": "array",
@@ -5332,6 +5331,95 @@
                   "properties": {
                     "data": {
                       "$ref": "#/components/schemas/CostEstimate"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "documentId",
+          "in": "path",
+          "description": "Document ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        }
+      ]
+    },
+    {
+      "path": "/documents/{documentId}/signer-capacities",
+      "method": "GET",
+      "requestBody": null,
+      "response": {
+        "description": "The signers' capacities",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "required": [
+                          "signer_id",
+                          "sign_as"
+                        ],
+                        "properties": {
+                          "signer_id": {
+                            "type": "string",
+                            "example": "615605f50e968054a5b7c9b8"
+                          },
+                          "sign_as": {
+                            "type": "string",
+                            "enum": [
+                              "Sign",
+                              "Approve",
+                              "Acknowledge",
+                              "Party",
+                              "Witness",
+                              "Intervening",
+                              "Receipt",
+                              "IssuerEndorserGuarantor",
+                              "IssuerEndorserGuarantorSurety",
+                              "Surety",
+                              "PartySurety",
+                              "JointDebtor",
+                              "PartyJointDebtor",
+                              "ContractingParty",
+                              "ContractedParty",
+                              "Landlord",
+                              "Tenant",
+                              "Buyer",
+                              "Seller",
+                              "AttorneyInFact",
+                              "LegalRepresentative",
+                              "Employer",
+                              "Employee"
+                            ],
+                            "example": "Witness"
+                          }
+                        },
+                        "type": "object"
+                      }
                     }
                   },
                   "type": "object"
@@ -6117,7 +6205,7 @@
                         "example": "fa8c14f32d732271e071998246e"
                       },
                       "verification_method": {
-                        "description": "Verification method. If provided without notification_methods, the notification method is inferred. Defaults to Email. Verification is never billed on its own — the cost comes from the notification it is paired with, so `Whatsapp` verification requires the WhatsApp notification and costs 0.45 credits per signer. `DigitalCertificate` adds the per-signer signature cost (0.5 credits) on top of the notification cost, and returns `400` when the template has placed signer fields. `IdDocumentFaceMatchBasic` verifies the signer from a photo of their government ID, a photo of them holding it and a liveness check — it requires its account feature, requires the signer to have a valid CPF in `government_id`, and is charged a per-signer fee.",
+                        "description": "Verification method. If provided without notification_methods, the notification method is inferred. Defaults to Email. Verification is never billed on its own — the cost comes from the notification it is paired with, so `Whatsapp` verification requires the WhatsApp notification and costs 0.45 credits per signer. `DigitalCertificate` adds the per-signer signature cost (0.45 credits) on top of the notification cost, and returns `400` when the template has placed signer fields. `IdDocumentFaceMatchBasic` verifies the signer from a photo of their government ID, a photo of them holding it and a liveness check — it requires its account feature, requires the signer to have a valid CPF in `government_id`, and is charged a per-signer fee.",
                         "type": "string",
                         "enum": [
                           "Email",
@@ -7480,7 +7568,11 @@
     "document_contract_renewed",
     "document_contract_terminated",
     "document_contract_amended",
-    "document_contract_amendment_updated"
+    "document_contract_amendment_updated",
+    "document_expired",
+    "document_expiring",
+    "signature_reminder_sent",
+    "signature_request_delivery_failed"
   ],
   "documentEvents": [
     "document_uploaded",
@@ -7509,7 +7601,11 @@
     "document_contract_renewed",
     "document_contract_terminated",
     "document_contract_amended",
-    "document_contract_amendment_updated"
+    "document_contract_amendment_updated",
+    "document_expired",
+    "document_expiring",
+    "signature_reminder_sent",
+    "signature_request_delivery_failed"
   ],
   "securitySchemes": {
     "bearerAuth": {

@@ -76,6 +76,12 @@ test('CLM recipes and documented bodies match every supported request field and 
   assert.equal(worksheet.requests.find(row => row.id === 'rotate_webhook_secret').api_key_only, undefined);
 });
 
+test('signer capacity readback has a pinned operation and public recipe', () => {
+  const recipe = worksheet.requests.find(row => row.id === 'get_signer_capacities');
+  assert.ok(contract.operations.some(row => row.method === recipe.method && row.path === recipe.path));
+  assert.deepEqual(recipe.response_model.data, [{ signer_id: 'SIGNER_ID', sign_as: 'Witness' }]);
+});
+
 test('every envelope operation has a recipe and documented complete payloads from its pinned contract', async () => {
   const reference = await readFile(new URL('../docs/ENVELOPES.md', import.meta.url), 'utf8');
   const examples = [...reference.matchAll(/```json\n([\s\S]*?)\n```/g)].map(match => JSON.parse(match[1]));
