@@ -86,7 +86,7 @@ test('every envelope operation has a recipe and documented complete payloads fro
   const reference = await readFile(new URL('../docs/ENVELOPES.md', import.meta.url), 'utf8');
   const examples = [...reference.matchAll(/```json\n([\s\S]*?)\n```/g)].map(match => JSON.parse(match[1]));
   const operations = contract.operations.filter(row => row.path.includes('/envelopes'));
-  assert.equal(operations.length, 12);
+  assert.equal(operations.length, 14);
   for (const op of operations) {
     const recipe = worksheet.requests.find(row => row.method === op.method && row.path === op.path);
     assert.ok(recipe, `${op.method} ${op.path}`);
@@ -112,6 +112,10 @@ test('action recipes preserve complete documented response models and state-depe
   for (const [name, action] of Object.entries(contract.actions)) {
     const section = reference.split(`### ${name}\n`)[1].split('\n### ')[0];
     const model = [...section.matchAll(/```json\n([\s\S]*?)\n```/g)].map(match => JSON.parse(match[1])).find(value => value.data).data;
+    const schema = contract.schemas[action.output.allOf[1].properties.data.$ref.split('/').at(-1)];
+    const omitted = name === 'create_document_from_template' ? ['awaiting_certification', 'has_contract', 'envelope_id', 'envelope'] :
+      name === 'get_document' ? ['awaiting_certification'] : [];
+    assert.deepEqual(Object.keys(model).sort(), Object.keys(schema.properties).filter(key => !omitted.includes(key)).sort(), name);
     for (const recipe of worksheet.requests.filter(row => row.path === action.path && row.method === action.method)) {
       assert.deepEqual(Object.keys(recipe.response_model.data).sort(), Object.keys(model).sort(), recipe.id);
       if (name === 'create_document_from_template') {
@@ -121,5 +125,50 @@ test('action recipes preserve complete documented response models and state-depe
       }
       if (name === 'request_signatures') assert.equal(recipe.response_model.data.method, recipe.body.method);
     }
+  }
+});
+
+test('each recipe declares the service scopes and uses a pinned operation, body and query', () => {
+  const operations = [...Object.values(contract.actions), ...contract.operations];
+  for (const recipe of worksheet.requests) {
+    const op = operations.find(row => row.method === recipe.method && row.path === recipe.path);
+    assert.ok(op, recipe.id);
+    const scopes = op.security.find(auth => auth.oauth2)?.oauth2;
+    assert.equal(recipe.oauth_scope ?? '', scopes?.join(' ') ?? '', recipe.id);
+    assert.equal(Boolean(recipe.api_key_only), !scopes, recipe.id);
+    for (const name of Object.keys(recipe.query ?? {})) {
+      assert.ok(op.parameters.some(p => p.in === 'query' && p.name === name), recipe.id + ' ' + name);
+    }
+    if (op.input) continue;
+    if (!op.requestBody) {
+      assert.equal(recipe.body, undefined, recipe.id);
+      continue;
+    }
+    const schema = op.requestBody.content['application/json'].schema;
+    assert.ok(recipe.body, recipe.id);
+    if (recipe.id.startsWith('schedule_')) {
+      const { send_at, ...body } = recipe.body;
+      assert.ok(Number.isFinite(Date.parse(send_at)));
+      validate(body, recipe.id === 'schedule_assignment' ? contract.actions.request_signatures.input :
+        contract.schemas.EnvelopeCreateRequest, contract.schemas);
+    } else if (recipe.id === 'add_envelope_document') {
+      const { max_total_credits, ...document } = recipe.body;
+      validate(document, schema.allOf[0], contract.schemas);
+      validate({ max_total_credits }, schema.allOf[1], contract.schemas);
+    } else validate(recipe.body, schema, contract.schemas, recipe.id);
+  }
+});
+
+test('scheduling, notification and Embed recipes preserve complete result shapes', () => {
+  for (const [name, ids] of [
+    ['ScheduledSend', ['schedule_assignment', 'schedule_envelope', 'cancel_scheduled_send', 'send_scheduled_send']],
+    ['ResendCostEstimate', ['estimate_reminder', 'estimate_envelope_reminder']],
+    ['NotificationPolicy', ['notification_policy', 'update_notification_policy']],
+    ['EmbedOrigin', ['add_embed_origin', 'update_embed_origin']],
+    ['EmbedSession', ['create_embed_session']],
+    ['WebhookDispatch', ['test_webhook_endpoint']],
+  ]) for (const id of ids) {
+    const result = worksheet.requests.find(row => row.id === id).response_model.data;
+    assert.deepEqual(Object.keys(result).sort(), Object.keys(contract.schemas[name].properties).sort(), id);
   }
 });

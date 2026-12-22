@@ -72,11 +72,11 @@ export class AssinafyClient {
     if (response.status >= 300 && response.status < 400) return response;
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
-      if (method !== 'GET' && response.status >= 500) throw unknownWriteOutcome();
+      if (method !== 'GET' && (response.status === 408 || response.status >= 500)) throw unknownWriteOutcome();
       const retry = Number(response.headers.get('retry-after'));
       throw new IntegrationError('API_ERROR', HINTS[response.status] ?? `Assinafy returned HTTP ${response.status}.`, {
         httpStatus: response.status,
-        safeToRetry: method === 'GET' && (response.status === 429 || response.status >= 500),
+        safeToRetry: method === 'GET' && (response.status === 408 || response.status === 429 || response.status >= 500),
         ...(Number.isFinite(retry) && retry > 0 ? { retryAfterSeconds: retry } : {}),
       });
     }
@@ -85,7 +85,7 @@ export class AssinafyClient {
   async envelope<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH', path: string, options: RequestOptions = {}): Promise<{ data: T; headers: Headers }> {
     invariant(options.json === undefined || options.form === undefined,
       'INVALID_INPUT', 'Choose either a JSON body or multipart form data.');
-    invariant(method !== 'POST' || path !== '/accounts',
+    invariant(method !== 'POST' || !/^\/accounts\/?$/.test(path),
       'UNSUPPORTED_OPERATION', 'Workspace creation is not supported by this integration client.');
     if (options.idempotencyKey !== undefined) {
       checkIdempotencyKey(options.idempotencyKey);
@@ -175,7 +175,7 @@ export class AssinafyClient {
       this.#workspace = this.list<Account>('/accounts').then(accounts => {
         const account = accounts.find(row => row.id === this.#selectedAccount);
         invariant(account, 'WORKSPACE_ACCESS_DENIED', 'The selected workspace is not accessible to this connection.');
-        return account;
+        return Object.freeze(account);
       }).catch(error => { this.#workspace = undefined; throw error; });
     }
     return this.#workspace;

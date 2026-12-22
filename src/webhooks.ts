@@ -15,6 +15,7 @@ export interface Subscription {
   is_active: boolean;
   is_held?: boolean;
   held_since?: number | null;
+  updated_at?: string | null;
 }
 function validateWebhookUrl(value: unknown): void {
   let url: URL;
@@ -90,6 +91,7 @@ export function normalizeEvent(input: unknown, accountId: string, webhookId?: st
 }
 
 export interface WebhookEndpoint extends Subscription {
+  resource?: 'activity_event_subscription';
   id: string;
   url: string;
   email: string;

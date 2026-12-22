@@ -152,3 +152,90 @@ for (const flow of ['template', 'virtual', 'collect']) for (const verification o
     m.done();
   });
 }
+
+async function sentAssignment(body) {
+  const m = mock([workspaceStep(), { response: ok(document) }, { response: ok([contact, { ...contact, id: 'second' }]) },
+    { response: ok({ id: 'assignment1' }), check(_, init) { assert.deepEqual(JSON.parse(init.body), body); } }]);
+  await runAction('request_signatures', new AssinafyClient(credentials, m.runtime), { document_id: document.id, body });
+  m.done();
+}
+
+test('assignment defaults and channel inference preserve approvers, copies, reminders and scroll settings', async () => {
+  await sentAssignment({ signers: [{ id: signer.id, notification_methods: [] }], copy_receiver_ids: ['second'],
+    approvers: [{ id: 'second', verification_method: 'Whatsapp' }], reminder: 'weekly', allow_handoff: true,
+    require_scroll_to_end: true, max_total_credits: null });
+  await sentAssignment({ signers: [{ id: signer.id, verification_method: 'DigitalCertificate' }], reminder: null, require_scroll_to_end: null });
+});
+
+test('collect derives omitted contacts from fields and checks them against the workspace', async () => {
+  await sentAssignment({ method: 'collect', entries });
+  const m = mock([workspaceStep(), { response: ok(document) }, { response: ok([]) }]);
+  await assert.rejects(runAction('request_signatures', new AssinafyClient(credentials, m.runtime),
+    { document_id: document.id, body: { method: 'collect', entries } }), hasCode('SIGNER_NOT_FOUND'));
+  m.done();
+});
+
+const dual = ['Party', 'Witness'].map(sign_as => ({ id: signer.id, sign_as }));
+test('a signer in two capacities signs once, with placements for both in collect', async () => {
+  await sentAssignment({ signers: dual });
+  await sentAssignment({ signers: dual.map(row => ({ ...row, verification_method: 'DigitalCertificate' })) });
+  const fields = dual.map(({ sign_as }) => ({ ...entries[0].fields[0], sign_as }));
+  await sentAssignment({ method: 'collect', signers: dual, entries: [{ page_id: 'page1', fields }] });
+  for (const invalid of [entries[0].fields, fields.slice(0, 1), [...fields, { ...fields[0], sign_as: 'Sign' }]]) {
+    const m = mock([workspaceStep(), { response: ok(document) }]);
+    await assert.rejects(runAction('request_signatures', new AssinafyClient(credentials, m.runtime), { document_id: document.id,
+      body: { method: 'collect', signers: dual, entries: [{ page_id: 'page1', fields: invalid }] } }), hasCode('INVALID_ENTRIES'));
+    m.done();
+  }
+});
+
+test('ambiguous contacts and invalid delivery options never send', async () => {
+  const m = mock([]);
+  for (const body of [{}, { signers: [] }, { signers: [...dual, dual[0]] },
+    ...[{ sign_as: null }, { sign_as: 'Party' }, { embedded: true }, { step: 2 }, { id: 'SIGNER1' },
+      { verification_method: 'Whatsapp' }, { notification_methods: ['Whatsapp'] }].map(overrides =>
+      ({ signers: [dual[0], { ...dual[1], ...overrides }] })),
+    { signers: dual, approvers: [{ id: 'second' }, { id: 'second' }] }, { signers: dual, reminder: 'hourly' },
+    { signers: dual, require_scroll_to_end: 'true' }, { signers: dual, copy_receivers: [], copy_receiver_ids: [] }]) {
+    await assert.rejects(runAction('request_signatures', new AssinafyClient(credentials, m.runtime), { document_id: document.id, body }));
+  }
+  m.done();
+});
+
+test('approvers require a contact in the workspace with the selected channel', async () => {
+  for (const [id, code] of [['other', 'SIGNER_NOT_FOUND'], ['second', 'INVALID_CONTACT']]) {
+    const m = mock([workspaceStep(), { response: ok(document) }, { response: ok([contact, { id: 'second' }]) }]);
+    await assert.rejects(runAction('request_signatures', new AssinafyClient(credentials, m.runtime), { document_id: document.id,
+      body: { signers: dual, approvers: [{ id, verification_method: 'Whatsapp' }] } }), hasCode(code));
+    m.done();
+  }
+});
+
+test('UTC deadlines accept Unix seconds, offsets, dates and no deadline without changing the payload', async () => {
+  for (const expires_at of [0, '0', null, '', 4294967295, '4294967295', '2026-10-02', '2026-10-02T21:00', '2026-10-02T18:00:00-03:00']) {
+    await sentAssignment({ expires_at, signers: [{ id: signer.id }] });
+  }
+  const m = mock([]);
+  for (const expires_at of [false, {}, [], 12.5, 'bad', 4294967296, '2026-10-02T20:59:59', '2030-02-30', '2030-01-01T26:00Z']) {
+    await assert.rejects(runAction('request_signatures', new AssinafyClient(credentials, m.runtime),
+      { document_id: document.id, body: { expires_at, signers: [{ id: signer.id }] } }));
+  }
+  m.done();
+});
+
+test('an empty page needs no placement when other pages contain fields', async () => {
+  await sentAssignment({ method: 'collect', entries: [{ page_id: 'page1', fields: [] }, ...entries] });
+  const m = mock([workspaceStep(), { response: ok(document) }]);
+  await assert.rejects(runAction('request_signatures', new AssinafyClient(credentials, m.runtime), { document_id: document.id,
+    body: { method: 'collect', entries: [{ page_id: 'page1', fields: [] }] } }), hasCode('INVALID_ENTRIES'));
+  m.done();
+});
+
+test('template filing and normalized tag length are checked before writing', async () => {
+  for (const extra of [{ team_id: 'team2' }, { tags: [' '] }, { tags: ['a'.repeat(65)] }]) {
+    const m = mock([workspaceStep(), { response: ok([{ ...template, team_id: 'team1', pages: [] }]) }]);
+    await assert.rejects(runAction('create_document_from_template', new AssinafyClient(credentials, m.runtime),
+      { template_id: template.id, body: { signers: [{ id: signer.id, role_id: 'customer' }], ...extra } }), hasCode('INVALID_INPUT'));
+    m.done();
+  }
+});

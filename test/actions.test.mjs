@@ -58,10 +58,19 @@ test('template cannot send to a signer outside this workspace', async () => {
   await assert.rejects(runAction('create_document_from_template', client(m), { template_id: 'template1', body: { signers: [{ id: 'other', role_id: 'customer' }], editor_fields: [{ field_id: 'price', value: '20' }] } }), hasCode('SIGNER_NOT_FOUND')); m.done();
 });
 test('virtual request supports ordered signing, message, expiration and copy receivers', async () => {
-  const body = { method: 'virtual', signers: [{ id: 'signer1', step: 1, sign_as: 'Witness' }], copy_receivers: ['copy1'], message: 'Test', expires_at: new Date(NOW + 7200000).toISOString() };
+  const body = { method: 'virtual', signers: [{ id: 'signer1', step: 1, sign_as: 'Witness' }], copy_receiver_ids: ['copy1'], message: 'Test', expires_at: new Date(NOW + 7200000).toISOString() };
   const m = mock([workspaceStep(), { response: ok(readyDocument) }, { response: ok([signer, { id: 'copy1' }]) },
     { response: ok({ id: 'assignment1' }), check: jsonCheck('/documents/document1/assignments', body) }]);
   assert.equal((await runAction('request_signatures', client(m), { document_id: 'document1', body })).id, 'assignment1'); m.done();
+});
+test('legacy copy recipients use the current wire field without mutating input', async () => {
+  const signers = [{ id: signer.id }];
+  const body = Object.freeze({ method: 'virtual', signers, copy_receivers: ['copy1'] });
+  const m = mock([workspaceStep(), { response: ok(readyDocument) }, { response: ok([signer, { id: 'copy1' }]) },
+    { response: ok({ id: 'assignment1' }), check: jsonCheck('/documents/document1/assignments',
+      { method: 'virtual', signers, copy_receiver_ids: ['copy1'] }) }]);
+  await runAction('request_signatures', client(m), { document_id: 'document1', body });
+  m.done();
 });
 test('collect mode sends nested placements with geometry and verifies document pages', async () => {
   const body = { method: 'collect', signers: [{ id: 'signer1' }], entries: [{ page_id: 'page1', fields: [{ signer_id: 'signer1', field_id: 'signature',
@@ -141,7 +150,7 @@ test('document envelope expansions are encoded explicitly and preserve nullable 
 });
 
 test('template idempotency keys and credit ceilings reach only the write and preserve its response', async () => {
-  const body = { signers: [{ id: 'signer1', role_id: 'customer' }], max_total_credits: 0 };
+  const body = { signers: [{ id: 'signer1', role_id: 'customer', sign_as: 'Party' }], team_id: 'team1', expires_at: null, max_total_credits: 0 };
   const expected = { ...readyDocument, status: 'uploaded', assignment: null };
   const reads = [workspaceStep(), { response: ok([{ ...template, pages: [] }]) }, { response: ok([signer]) }];
   for (const step of reads) step.check = (_, init) => assert.equal(init.headers['Idempotency-Key'], undefined);
@@ -155,7 +164,7 @@ test('template idempotency keys and credit ceilings reach only the write and pre
 
 test('invalid ceilings and misplaced or unsafe idempotency keys fail before HTTP', async () => {
   const m = mock([]);
-  for (const max_total_credits of [-1, Infinity, NaN, '1', null]) {
+  for (const max_total_credits of [-1, Infinity, NaN, '1']) {
     await assert.rejects(runAction('request_signatures', client(m), { document_id: 'document1', body: { method: 'virtual', signers: [{ id: 'signer1' }], max_total_credits } }), hasCode('INVALID_INPUT'));
   }
   for (const idempotency_key of ['', ' key', 'key ', 'key\r\nAuthorization: secret', 123]) {
@@ -206,4 +215,50 @@ test('a credit-ceiling rejection is surfaced without retrying the invitation', a
     assert.equal(error.httpStatus, 409); assert.equal(error.safeToRetry, false); assert.equal(error.outcomeUnknown, false);
     assert.equal(error.message.includes('not-for-logs'), false); return true;
   }); m.done();
+});
+
+test('scheduled document and envelope sends are listed and resolved by their own IDs', async () => {
+  const account = '/accounts/workspace1/scheduled-sends';
+  for (const type of ['assignment', 'envelope']) {
+    const body = { send_at: Math.floor(NOW / 1000) + 7200, signers: [{ id: signer.id }],
+      ...(type === 'assignment' ? { method: 'virtual', require_scroll_to_end: true } :
+        { name: 'Example', documents: [{ id: readyDocument.id, signer_ids: [signer.id] }] }) };
+    const target = type === 'assignment' ? '/documents/document1/scheduled-sends' : account;
+    const pending = { id: 'scheduled1', type, document_ids: ['document1'], status: 'pending', next_attempt_at: null };
+    const cancel = type === 'envelope';
+    const resolved = { ...pending, status: cancel ? 'cancelled' : 'sent', assignment_id: cancel ? null : 'assignment1' };
+    const m = mock([workspaceStep(), { response: ok(pending), check: jsonCheck(target, body) },
+      { response: ok([pending]), check(url) { assert.equal(url.pathname, '/v1' + account); assert.equal(url.searchParams.get('document_id'), 'document1'); } },
+      { response: ok(resolved), check(url, init) {
+        assert.equal(url.pathname, '/v1' + account + '/scheduled1/' + (cancel ? 'cancel' : 'send'));
+        assert.equal(init.method, 'PUT'); assert.equal(init.body, undefined);
+      } }]);
+    const c = client(m);
+    const path = await c.accountPath('/scheduled-sends');
+    const created = await c.post(target, body);
+    const [listed] = await c.list(path, { document_id: readyDocument.id });
+    assert.equal(created.id, listed.id);
+    assert.deepEqual((await c.envelope('PUT', path + '/' + listed.id + (cancel ? '/cancel' : '/send'))).data, resolved);
+    m.done();
+  }
+});
+
+test('notification history, reminder estimate, delivery and expiration keep distinct response models', async () => {
+  const path = '/documents/document1/assignments/assignment1';
+  const recipient = path + '/signers/signer1';
+  const history = [{ signer_id: 'signer1', notification_history: [{ delivered_at: '2026-12-22T12:00:00Z', opened_at: null }] }];
+  const operations = [
+    ['GET', '/documents/document1/notification-history', undefined, history],
+    ['GET', path + '/whatsapp-notifications', undefined, []],
+    ['POST', recipient + '/estimate-resend-cost', undefined, { total: 0, breakdown: [], credit_balance: null, has_sufficient_credits: true }],
+    ['PUT', recipient + '/resend', undefined, { is_sent: false, document_id: 'document1', signer_id: 'signer1' }],
+    ['PUT', path + '/reset-expiration', { expires_at: null }, { id: 'assignment1', expires_at: null }],
+  ];
+  const m = mock(operations.map(([method, target, body, result]) => ({ response: ok(result), check(url, init) {
+    assert.equal(url.pathname, '/v1' + target); assert.equal(init.method, method);
+    assert.equal(init.body, JSON.stringify(body)); assert.equal(init.headers['Idempotency-Key'], undefined);
+  } })));
+  const c = client(m);
+  for (const [method, target, json, data] of operations) assert.deepEqual((await c.envelope(method, target, { json })).data, data);
+  m.done();
 });

@@ -1,6 +1,6 @@
 {
   "source": "https://api.assinafy.com.br/v1/docs/openapi.json",
-  "retrieved": "2026-11-24",
+  "retrieved": "2026-12-22",
   "actions": {
     "create_signer": {
       "name": "Create Signer",
@@ -67,6 +67,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
         }
       ]
     },
@@ -133,6 +138,11 @@
         },
         {
           "signerAccessCode": []
+        },
+        {
+          "oauth2": [
+            "documents:read"
+          ]
         }
       ]
     },
@@ -159,12 +169,12 @@
                   "example": "fa8c14f32d732271e071998246e"
                 },
                 "id": {
-                  "description": "An existing signer's ID. Send either `id` or `email`; `id` wins when both are sent, and an unknown `id` returns `400`.",
+                  "description": "An existing signer's ID. Send either `id` or `email`; `id` wins when both are sent, and an unknown `id` returns `400`. A copy recipient without an email address is accepted by ID but receives no copy by email.",
                   "type": "string",
                   "example": "fa8c140cb49b79f940aab95fddd"
                 },
                 "email": {
-                  "description": "Used when `id` is not sent: the account's signer with this email is reused, or a new one is created with `name`.",
+                  "description": "Used when `id` is not sent: the account's signer with this email is reused, or a new one is created with `name`. A signer whose address was recorded as typed by them while confirming their data is not reused.",
                   "type": "string",
                   "example": "signer@example.com"
                 },
@@ -174,7 +184,7 @@
                   "example": "Maria Silva"
                 },
                 "whatsapp_phone_number": {
-                  "description": "WhatsApp number for a signer created from `email`.",
+                  "description": "WhatsApp number for a signer created from `email`. A signer reused from `email` keeps its own number, not this one: one without a number, on WhatsApp, answers `400` (`WhatsApp phone number is required for WhatsApp notification.`).",
                   "type": "string",
                   "example": "+5548999999999"
                 },
@@ -208,13 +218,47 @@
                   "description": "Positive integer that controls signing order. Signers sharing the same step sign in parallel; a step activates only after every signer in the previous step has signed. If supplied for any role it must be supplied for all, forming a contiguous sequence starting at 1. Copy receivers ignore this field.",
                   "type": "integer",
                   "example": 1
+                },
+                "sign_as": {
+                  "description": "The capacity this role's signer signs in, as **Create assignment** takes it: `Sign`, plain signing, when left out or `null`; any other value prints on the signer's row of the certificate page as the sender's statement, and is read back with **Get signer capacities** once the assignment is created. Matched exactly; anything else answers `400` before any document is made, and so does an `id` sent with it that is empty or neither text nor a number. Copy receivers ignore this field.",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "Sign",
+                    "Approve",
+                    "Acknowledge",
+                    "Party",
+                    "Witness",
+                    "Intervening",
+                    "Receipt",
+                    "IssuerEndorserGuarantor",
+                    "IssuerEndorserGuarantorSurety",
+                    "Surety",
+                    "PartySurety",
+                    "JointDebtor",
+                    "PartyJointDebtor",
+                    "ContractingParty",
+                    "ContractedParty",
+                    "Landlord",
+                    "Tenant",
+                    "Buyer",
+                    "Seller",
+                    "AttorneyInFact",
+                    "LegalRepresentative",
+                    "Employer",
+                    "Employee",
+                    null
+                  ],
+                  "example": "Witness"
                 }
               },
               "type": "object"
             }
           },
           "editor_fields": {
-            "description": "Values for the fields placed on the template's `Editor` role, baked into the generated document. The `Editor` role takes no `signers` entry: it is filled only through this list. Every field placed on it needs an entry with a non-empty `value` (`400` otherwise); when it has no fields, send nothing. A CPF field's value written in digits must be a valid CPF (`400` naming the field); other text is stamped as given. In `signers`, every `Signer` role needs an entry (`400` otherwise), and a `CopyReceiver` role takes an entry only for someone who should receive the certified document; a copy receiver's `verification_method`, `notification_methods` and `step` are ignored.",
+            "description": "Values for the fields placed on the template's `Editor` role, baked into the generated document. The `Editor` role takes no `signers` entry: it is filled only through this list. Every field placed on it needs an entry with a non-empty `value` (`400` otherwise); when it has no fields, send nothing. A CPF field's value written in digits must be a valid CPF (`400` naming the field); other text is stamped as given. In `signers`, every `Signer` role needs an entry (`400` otherwise), and a `CopyReceiver` role takes an entry only for someone who should receive the certified document; a copy receiver's `verification_method`, `notification_methods`, `step` and `sign_as` are ignored.",
             "type": "array",
             "items": {
               "required": [
@@ -247,17 +291,33 @@
             "example": "Message to the signers"
           },
           "expires_at": {
-            "description": "Assignment expiration date (ISO 8601). No expiration by default. Must be at least one hour in the future. A UTC offset in the value is honored (`2026-12-31T23:59:59-03:00` is `2027-01-01T02:59:59Z`); a value without one is read as UTC, and a date alone (`2026-12-31`) means 23:59 UTC that day.",
-            "type": "string",
-            "format": "date-time",
-            "example": "2024-07-30T23:59:00Z"
+            "description": "The assignment's expiration: an ISO 8601 date-time or date, or a Unix time; `null`, the number `0`, an empty string or left out, no expiration. Must be at least one hour in the future and no later than 2106-02-07T06:28:15Z. A UTC offset in the value is honored (`2026-12-31T23:59:59-03:00` is `2027-01-01T02:59:59Z`); a value without one is read as UTC, and a date alone (`2026-12-31`) means 23:59 UTC that day. A number, or text that is one, is Unix time in seconds; a value that can't be read as a date, an impossible one such as `2030-02-30` included, answers `400`.",
+            "example": "2099-12-31T23:59:59Z",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "tags": {
-            "description": "Tag names to attach to the new document. Names that don't exist are auto-created. The template's default-document-tags are always applied; values here are merged on top (duplicates removed).",
+            "description": "Tag names to attach to the new document. Names that don't exist are auto-created; one a new tag can't take (over 64 characters once trimmed, each run of whitespace counted as one space) answers `400` with `errors`, before any document is made; the entry names the field `name`. The template's default-document-tags are always applied; values here are merged on top (duplicates removed).",
             "type": "array",
             "items": {
               "type": "string"
             }
+          },
+          "team_id": {
+            "description": "Files the document under a team you belong to (owners: any team of the workspace); its members see it, as the team is set up. Left out, `null` or an empty string, no team: everyone in the workspace sees it, as before. A template filed under a team files every document sent from it under that team instead, one the sender must belong to (owners: any): leave `team_id` out or name that team; another team answers `400`.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "max_total_credits": {
             "description": "Optional ceiling on what this request may spend: refused with `409` and code `CreditCeilingExceeded`, nothing charged, when its `total_credits` is above this. Send the `total_credits` of the last estimate. A value that is not a number of credits, zero or more, answers `400`; numeric text counts, as a form-encoded body sends it. If the cost rises after the request is accepted, as when the plan's documents run out, nothing is charged, the document ends `failed` and `document_processing_failed` carries the reason in `error_message`.",
@@ -320,6 +380,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "templates:write"
+          ]
         }
       ]
     },
@@ -328,13 +393,37 @@
       "method": "POST",
       "path": "/documents/{documentId}/assignments",
       "input": {
-        "required": [
-          "method",
-          "signers"
-        ],
         "properties": {
+          "allow_handoff": {
+            "description": "Paid plans only. A verified Email or Whatsapp signer can transfer once, without further approval. The original channels and invitation prices apply.",
+            "type": "boolean",
+            "default": false
+          },
+          "approvers": {
+            "description": "Paid plans only. Distinct workspace contacts who review before the first signing step. Everyone must approve. A rejection stops the document. At least one signer remains required.",
+            "type": "array",
+            "items": {
+              "required": [
+                "id"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "verification_method": {
+                  "type": "string",
+                  "default": "Email",
+                  "enum": [
+                    "Email",
+                    "Whatsapp"
+                  ]
+                }
+              },
+              "type": "object"
+            }
+          },
           "method": {
-            "description": "`virtual` signs without input fields; `collect` places input fields on pages. Signers with `DigitalCertificate` verification need `virtual` (`collect` returns `400`).",
+            "description": "`virtual` (the default) signs without input fields; `collect` places input fields on pages. Signers with `DigitalCertificate` verification need `virtual` (`collect` returns `400`).",
             "type": "string",
             "enum": [
               "virtual",
@@ -343,6 +432,7 @@
             "example": "virtual"
           },
           "signers": {
+            "description": "Required for `virtual`, with at least one signer. For `collect` it may be left out: the signers are the ones on the placed fields, and one listed here, to set its methods, step, capacity or `embedded`, must own a field (`400` otherwise).",
             "type": "array",
             "items": {
               "required": [
@@ -350,6 +440,7 @@
               ],
               "properties": {
                 "id": {
+                  "description": "The contact's id. A contact listed twice answers `400`, also when the second id differs only in letter case or a trailing space. One exception: a contact who signs in two capacities (a partner signing for two companies) is listed twice, once per capacity: under their id written exactly as the contact's id, each entry with its own `sign_as` given (one of the codes, the two different) and the same `verification_method`, `notification_methods`, `step` and `embedded` (`400` otherwise), and no other entry naming them. They are invited, charged and verified once and sign once: that signature fills both capacities. The answer's `signers` lists them once and, with `virtual`, its `items` has one item for each capacity; the certificate page shows a row for each, and **Get signer capacities** reads each back. With `collect`, each of their fields names its capacity with `sign_as`. Any other repetition answers as above.",
                   "type": "string",
                   "example": "615605f50e968054a5b7c9b8"
                 },
@@ -365,7 +456,7 @@
                   "example": "Email"
                 },
                 "notification_methods": {
-                  "description": "How the signer is told a signature is being requested. **Exactly one method per signer** — the array shape is historical, and sending two returns `400`. The method must also be compatible with `verification_method`: `Email` verification takes `Email`, `Whatsapp` verification takes `Whatsapp`, and `DigitalCertificate` and `IdDocumentFaceMatchBasic` take either. WhatsApp incurs an additional cost and is available only on paid subscriptions. Omit it to have it inferred from `verification_method`, or `{\"Email\"}` when neither is sent. See **Verification & Notification Methods** for the full pairing table.",
+                  "description": "How the signer is told a signature is being requested. **Exactly one method per signer** — the array shape is historical, and sending two returns `400`. The method must also be compatible with `verification_method`: `Email` verification takes `Email`, `Whatsapp` verification takes `Whatsapp`, and `DigitalCertificate` and `IdDocumentFaceMatchBasic` take either. WhatsApp incurs an additional cost and is available only on paid subscriptions. Omit it, or send an empty array, to have it inferred from `verification_method`, or `{\"Email\"}` when neither is sent. See **Verification & Notification Methods** for the full pairing table.",
                   "type": "array",
                   "items": {
                     "type": "string",
@@ -374,21 +465,23 @@
                       "Whatsapp"
                     ]
                   },
+                  "maxItems": 1,
                   "example": [
                     "Email"
                   ]
                 },
                 "embedded": {
-                  "description": "Mark this signer as embedded: they sign inside an iframe in your application through a short-lived embed session, and your backend gets no signing link for them (`signing_urls` returns `url: null, embedded: true`). They still receive the normal invitation with their code, and can also sign from it. Requires the Embed plan feature (`403 PlanRestricted` otherwise) and works with Email or Whatsapp verification. Defaults to `false`.",
+                  "description": "Mark this signer as embedded: they sign inside an iframe in your application through a short-lived embed session, and your backend gets no signing link for them (`signing_urls` returns `url: null, embedded: true`). They still receive the normal invitation with their code, and can also sign from it. Requires the Embed plan feature (`403 PlanRestricted` otherwise); not with `DigitalCertificate` or `IdDocumentFaceMatchBasic` verification (`400`). Defaults to `false`.",
                   "type": "boolean",
                   "example": false
                 },
                 "step": {
                   "type": "integer",
+                  "minimum": 1,
                   "example": 1
                 },
                 "sign_as": {
-                  "description": "The capacity the signer signs in (\"assinar como\"): a party, a witness, a guarantor… `Sign`, plain signing, when left out or `null`. Any other value prints on the signer's row of the certificate page as the sender's statement (for `Witness`, \"Indicado pelo remetente como testemunha\"); neither the invitation nor the signing page shows it. Fixed once the assignment is created and read back with **Get signer capacities**; no other answer or webhook carries it. Matched exactly; anything else, or two values for one signer, answers `400`.",
+                  "description": "The capacity the signer signs in (\"assinar como\"): a party, a witness, a guarantor… `Sign`, plain signing, when left out or `null`. Any other value prints on the signer's row of the certificate page as the sender's statement (for `Witness`, \"Indicado pelo remetente como testemunha\"); neither the invitation nor the signing page shows it. Fixed once the assignment is created and read back with **Get signer capacities**; no other answer or webhook carries it. Matched exactly; anything else, or two values for one signer, answers `400`, unless the signer is listed twice, once per value, as `id` says.",
                   "type": [
                     "string",
                     "null"
@@ -426,9 +519,13 @@
             }
           },
           "entries": {
-            "description": "Required for `collect`: field placements per page. In `collect`, every signer listed in `signers` must appear once and own at least one field here; otherwise `400`.",
+            "description": "Required for `collect`: field placements per page, at least one field in all (`400` otherwise). In `collect`, every signer listed in `signers` must appear once (a contact listed twice, once per capacity, as `signers[].id` says) and own at least one field here; otherwise `400`.",
             "type": "array",
             "items": {
+              "required": [
+                "page_id",
+                "fields"
+              ],
               "properties": {
                 "page_id": {
                   "type": "string"
@@ -436,6 +533,11 @@
                 "fields": {
                   "type": "array",
                   "items": {
+                    "required": [
+                      "signer_id",
+                      "field_id",
+                      "display_settings"
+                    ],
                     "properties": {
                       "signer_id": {
                         "type": "string"
@@ -445,6 +547,36 @@
                       },
                       "display_settings": {
                         "$ref": "#/components/schemas/DisplaySettings"
+                      },
+                      "sign_as": {
+                        "description": "For a contact listed in `signers` twice, once per capacity, the capacity this field is for: required on each of their fields, one of the two `sign_as` they are listed with, and each of those capacities needs at least one field (`400` otherwise). Ignored for any other signer.",
+                        "type": "string",
+                        "enum": [
+                          "Sign",
+                          "Approve",
+                          "Acknowledge",
+                          "Party",
+                          "Witness",
+                          "Intervening",
+                          "Receipt",
+                          "IssuerEndorserGuarantor",
+                          "IssuerEndorserGuarantorSurety",
+                          "Surety",
+                          "PartySurety",
+                          "JointDebtor",
+                          "PartyJointDebtor",
+                          "ContractingParty",
+                          "ContractedParty",
+                          "Landlord",
+                          "Tenant",
+                          "Buyer",
+                          "Seller",
+                          "AttorneyInFact",
+                          "LegalRepresentative",
+                          "Employer",
+                          "Employee"
+                        ],
+                        "example": "LegalRepresentative"
                       }
                     },
                     "type": "object"
@@ -455,24 +587,58 @@
             }
           },
           "message": {
-            "description": "Text included in the invitation email.",
+            "description": "Text included in the invitation, by e-mail or WhatsApp.",
             "type": "string"
           },
           "expires_at": {
-            "description": "ISO 8601; default is no expiration. Must be at least one hour in the future. A UTC offset in the value is honored (`2026-12-31T23:59:59-03:00` is `2027-01-01T02:59:59Z`); a value without one is read as UTC, and a date alone (`2026-12-31`) means 23:59 UTC that day.",
-            "type": "string",
-            "format": "date-time"
+            "description": "An ISO 8601 date-time or date, or a Unix time; `null`, the number `0`, an empty string or left out, no expiration. Must be at least one hour in the future and no later than 2106-02-07T06:28:15Z. A UTC offset in the value is honored (`2026-12-31T23:59:59-03:00` is `2027-01-01T02:59:59Z`); a value without one is read as UTC, and a date alone (`2026-12-31`) means 23:59 UTC that day. A number, or text that is one, is Unix time in seconds; a value that can't be read as a date, an impossible one such as `2030-02-30` included, answers `400`.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
-          "copy_receivers": {
-            "description": "Signer IDs that only receive a copy.",
+          "copy_receiver_ids": {
+            "description": "IDs of the workspace contacts selected to receive a copy of the signed document. A copy recipient without an email address is accepted by ID but receives no copy by email. An empty or unknown ID answers `400`.",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
+          "reminder": {
+            "description": "Automatic reminders by e-mail to each signer who hasn't signed: `daily` or `weekly`, counted from the invitation or the last reminder, manual or automatic, up to 5 per signer. They go out on weekdays from 9h to 18h, São Paulo time, only to signers whose notification methods include `Email` and who have an e-mail address (an invitation that lists no notification method, as older ones may, counts as `Email`), and are charged as a manual e-mail reminder (one the balance can't pay is skipped, and tried again the next hour). Not on the free plan: `403` with code `PlanRestricted`, and a workspace that moves to it sends none. They stop when the signer signs or stops them from the link each one carries (**Stop automatic reminders**), when the document closes or its deadline passes, and while the last e-mail of their request bounced for good or was reported as spam (a later e-mail sent, as a manual reminder to a corrected address, lets them go on). Each records `signature_requested` and `signature_reminder_sent`, with the document as the subject. Left out or `null`, none; anything else answers `400`. Set on creation only.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "daily",
+              "weekly",
+              null
+            ],
+            "example": "weekly"
+          },
+          "require_scroll_to_end": {
+            "description": "`true`: each signer must scroll the document to its end on the signing page before signing. The page holds its signing action until then and signs with `?scrolled_to_end=true`, its statement that the signer did; every signing route, signing several documents at once and with a digital certificate included, refuses this document's signature without it, with `400` and code `ScrollToEndRequired`. The signer's row of the certificate page reads \"O signatário declarou ter percorrido o documento até o fim\": the page's statement, not a proof. `false`, `null` or left out, signing as before; anything but a JSON boolean (text such as `\"true\"` included) answers `400`. Set on creation only; the signing page reads it with `GET /v1/sign?expand=require_scroll_to_end`.",
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "example": false
+          },
           "max_total_credits": {
-            "description": "Optional ceiling on what this request may spend: refused with `409` and code `CreditCeilingExceeded`, nothing charged, when its `total_credits` is above this. Send the `total_credits` of the last estimate. A value that is not a number of credits, zero or more, answers `400`; numeric text counts, as a form-encoded body sends it.",
-            "type": "number",
+            "description": "Optional ceiling on what this request may spend (`null` or left out, none): refused with `409` and code `CreditCeilingExceeded`, nothing charged, when its `total_credits` is above this. Send the `total_credits` of the last estimate. A value that is not a number of credits, zero or more, answers `400`; numeric text counts, as a form-encoded body sends it.",
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
             "example": 1.5
           }
         },
@@ -512,6 +678,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
         }
       ]
     }
@@ -576,6 +747,18 @@
         "has_accepted_terms": {
           "type": "boolean",
           "example": false
+        },
+        "language": {
+          "description": "The language the signer chose on the signing page, kept for their later signature requests in the workspace and for the e-mails sent to them. `null` until they choose one: their e-mails are then in Brazilian Portuguese.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "pt-BR",
+            "en"
+          ],
+          "example": null
         }
       },
       "type": "object"
@@ -606,7 +789,7 @@
       "type": "object"
     },
     "DisplaySettings": {
-      "description": "A field placement rectangle on a document page. Geometry values are pixels in Assinafy's 150-DPI page image, measured from the upper-left corner. Clients must keep the rectangle within the selected page's width and height; the API does not clamp out-of-bounds values.",
+      "description": "A field placement rectangle on a document page. Geometry values are pixels in Assinafy's 150-DPI page image, measured from the upper-left corner. Clients must keep the rectangle within the selected page's width and height; the API does not clamp out-of-bounds values. Send it as an object: text holding a JSON object is read as that object, and any other text (a list, a number, other text, or an object whose `left`, `top`, `width`, `height` or `fontSize` is too large to stamp: `1e400` as a number or as text, or values whose sum overflows) answers `400` (`Give display_settings as an object.`).",
       "required": [
         "left",
         "top",
@@ -699,6 +882,14 @@
           ],
           "example": null
         },
+        "team_id": {
+          "description": "The team the document is filed under; `null` when everyone in the workspace sees it. Left out for a signer's access code.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "example": null
+        },
         "name": {
           "type": "string",
           "example": "document.pdf"
@@ -721,7 +912,7 @@
         },
         "signing_url": {
           "type": "string",
-          "example": "https://api.assinafy.com.br/v1/sign/doc1"
+          "example": "https://app.assinafy.com.br/sign/doc1"
         },
         "verification_code": {
           "description": "The code printed on the certificate page. Anyone can check it with `GET /v1/documents/{verification_code}/verify` or on `verification_url`. `null` until the document is `certificated`, and on documents certificated before verification codes existed.",
@@ -797,6 +988,11 @@
           "items": {
             "$ref": "#/components/schemas/DocumentPage"
           }
+        },
+        "awaiting_certification": {
+          "description": "Only on `GET /v1/accounts/{accountId}/documents/search?expand=awaiting_certification`, not in other document lists or webhooks: whether everyone has signed and the document only waits to be certificated. Its `status` is still `pending_signature` then, and becomes `certificating` when the certification starts.",
+          "type": "boolean",
+          "example": false
         },
         "envelope_id": {
           "description": "Only on `GET /v1/documents/{documentId}?expand=envelope_id` read by the workspace, not in document lists or webhooks, so their payloads keep their shape: the envelope this document is in, or `null` for a document sent on its own, taken out of its envelope, or whose envelope was deleted.",
@@ -882,6 +1078,11 @@
           ],
           "example": "User"
         },
+        "require_mfa": {
+          "description": "Whether the workspace requires two-factor authentication of its members' logins in the dashboard and in Assinafy's own apps (an owner's setting: `PUT /v1/accounts/{accountId}`). API keys and other applications' OAuth tokens are not affected.",
+          "type": "boolean",
+          "example": false
+        },
         "roles": {
           "type": "array",
           "items": {
@@ -907,12 +1108,13 @@
           "type": "object"
         },
         "signing_features": {
-          "description": "Only with `?expand=signing_features` on `GET /v1/accounts/{accountId}`: which signing features the workspace's subscription includes now (its plan's and any granted to it), so a client offers only the identity checks and notices it can use. `DigitalCertificate` and `VerificationIdDocumentFaceMatchBasic` gate the `DigitalCertificate` and `IdDocumentFaceMatchBasic` verification methods, `WhatsappNotification` the `Whatsapp` notification method (and so the `Whatsapp` verification method). `false` means creating an assignment, or a document from a template, with that method (or estimating its cost) answers `403`. `Embed` gates embedded signing: with `false`, the embed origins endpoints, `\"embedded\": true` on a signer and minting an embed session answer `403` with code `PlanRestricted`. `true` is not a promise: credits, the assignment's own rules (a `DigitalCertificate` signer needs a `virtual` assignment) and a change of plan still apply. Requires the `account:read` OAuth scope.",
+          "description": "Only with `?expand=signing_features` on `GET /v1/accounts/{accountId}`: which signing features the workspace's subscription includes now (its plan's and any granted to it), so a client offers only the identity checks, notices, embedded signing and teams it can use. `DigitalCertificate` and `VerificationIdDocumentFaceMatchBasic` gate the `DigitalCertificate` and `IdDocumentFaceMatchBasic` verification methods, `WhatsappNotification` the `Whatsapp` notification method (and so the `Whatsapp` verification method). `false` means creating an assignment, or a document from a template, with that method (or estimating its cost) answers `403`. `Embed` gates embedded signing: with `false`, the embed origins endpoints, `\"embedded\": true` on a signer and minting an embed session answer `403` with code `PlanRestricted`. `true` is not a promise: credits, the assignment's own rules (a `DigitalCertificate` signer needs a `virtual` assignment) and a change of plan still apply. Requires the `account:read` OAuth scope.",
           "required": [
             "DigitalCertificate",
             "VerificationIdDocumentFaceMatchBasic",
             "WhatsappNotification",
-            "Embed"
+            "Embed",
+            "Teams"
           ],
           "properties": {
             "DigitalCertificate": {
@@ -934,6 +1136,11 @@
               "description": "Embedded signing: the signing screen inside your own app (see **Embedded Signing Guide**).",
               "type": "boolean",
               "example": false
+            },
+            "Teams": {
+              "description": "Teams (see **Teams**): without it, creating or changing a team, adding members and filing under one answer `403` with code `PlanRestricted`.",
+              "type": "boolean",
+              "example": false
             }
           },
           "type": "object"
@@ -950,8 +1157,9 @@
       "description": "A reusable field definition.",
       "properties": {
         "resource": {
+          "description": "Always `field_definition` in single-resource responses; list items carry none.",
           "type": "string",
-          "example": "field"
+          "example": "field_definition"
         },
         "id": {
           "type": "string",
@@ -962,8 +1170,29 @@
           "example": "Signature"
         },
         "type": {
+          "description": "One of the types `GET /v1/field-types` lists, or a built-in one. A `checkbox` takes `true` (ticked) or `false`; a `choice` takes one of its `choices`, exactly. A required `checkbox` must be `true`.",
           "type": "string",
           "example": "signature"
+        },
+        "choices": {
+          "description": "A pick-one field's options (type `choice`): 2 to 20 different plain texts of up to 100 characters: no line break or other control character, `<`, `>` or HTML entity (`&amp;`), no space at either end, and only characters Windows-1252 has (the certificate prints them in it). Only a `choice` definition has them. On an assignment's item, the choices offered when the assignment was created: editing the definition changes them for later assignments only.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "example": [
+            "Mensal",
+            "Anual"
+          ]
+        },
+        "display": {
+          "description": "How a pick-one (type `choice`) is shown on the signing page: `menu`, a dropdown, or `radio`, one button per choice. Only a `choice` definition has it; on an assignment's item it is the definition's as it is now. The certificate prints the chosen text either way.",
+          "type": "string",
+          "enum": [
+            "menu",
+            "radio"
+          ],
+          "example": "menu"
         },
         "regex": {
           "type": [
@@ -1475,7 +1704,7 @@
             "string",
             "null"
           ],
-          "example": "https://api.assinafy.com.br/v1/sign/doc1?email=joe@example.com"
+          "example": "https://app.assinafy.com.br/sign/doc1?email=joe%40example.com"
         },
         "embedded": {
           "description": "Whether the signer was marked `embedded` when the assignment was created.",
@@ -1761,6 +1990,7 @@
           "$ref": "#/components/schemas/AssignmentSummary"
         },
         "signing_urls": {
+          "description": "Left out for a read-only member.",
           "type": "array",
           "items": {
             "$ref": "#/components/schemas/SigningUrl"
@@ -1975,12 +2205,20 @@
           "type": "string",
           "example": "fa88b732db84d01427d4cdd1092"
         },
+        "team_id": {
+          "description": "The team the template is filed under, all of whose members see it whatever the team's visibility (a `sender` team limits only its documents and envelopes), and under which the documents sent from it go; `null` when everyone in the workspace sees it.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "example": null
+        },
         "name": {
           "type": "string",
           "example": "template.pdf"
         },
         "document_name": {
-          "description": "Default name for documents created from this template.",
+          "description": "The uploaded file's name, which Update template can change. It does not name the documents created from the template: they take the `name` sent to Create from template, or the template's `name`.",
           "type": [
             "string",
             "null"
@@ -1994,9 +2232,17 @@
           ]
         },
         "status": {
-          "description": "One of uploading, uploaded, processing, ready, failed.",
+          "description": "As the list's `status` filter takes it: `Uploading` and `Uploaded` while the file is stored, `Processing` while its pages are read, then `Ready`, or `Failed`.",
           "type": "string",
-          "example": "ready"
+          "enum": [
+            "New",
+            "Uploading",
+            "Uploaded",
+            "Processing",
+            "Ready",
+            "Failed"
+          ],
+          "example": "Ready"
         },
         "pages": {
           "type": "array",
@@ -2019,6 +2265,14 @@
               },
               "name": {
                 "type": "string"
+              },
+              "color": {
+                "description": "6-char hex without leading #.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "example": "ff8800"
               }
             },
             "type": "object"
@@ -2034,6 +2288,14 @@
               },
               "name": {
                 "type": "string"
+              },
+              "color": {
+                "description": "6-char hex without leading #.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "example": "ff8800"
               }
             },
             "type": "object"
@@ -2041,11 +2303,13 @@
         },
         "created_at": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "example": "2026-05-14T12:00:00Z"
         },
         "updated_at": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "example": "2026-05-14T12:00:00Z"
         }
       },
       "type": "object"
@@ -2159,7 +2423,7 @@
           "example": true
         },
         "is_held": {
-          "description": "Whether deliveries are paused after 10 failures in a row: we probe the endpoint on a growing schedule and deliver what it missed when it answers (see **Delivery contract**). Editing the URL, or sending `is_active: true`, lifts the pause.",
+          "description": "Whether deliveries are paused after 10 failures in a row: we probe the endpoint on a growing schedule and deliver what it missed when it answers (see **Delivery contract**). Sending `url` for an active endpoint, or `is_active: true`, lifts the pause and queues the events it missed oldest first.",
           "type": "boolean",
           "example": false
         },
@@ -2240,7 +2504,7 @@
           "example": "https://example.com/webhook"
         },
         "payload": {
-          "description": "JSON payload sent to the endpoint.",
+          "description": "JSON payload sent to the endpoint. `null` unless the requester is an owner of the workspace.",
           "type": [
             "object",
             "null"
@@ -2299,7 +2563,7 @@
           "example": 200
         },
         "response_body": {
-          "description": "Endpoint response body, truncated to 2000 chars.",
+          "description": "Endpoint response body, truncated to 2000 chars. `null` unless the requester is an owner of the workspace.",
           "type": [
             "string",
             "null"
@@ -2360,7 +2624,7 @@
           "example": "Assignment created by John Smith."
         },
         "payload": {
-          "description": "`[]` for the events that record nothing (`document_uploaded`, `document_metadata_ready`, `document_prepared`). Otherwise an event-specific snapshot taken when the event happened, with the same keys as the webhook of that event (see **Webhook Payloads**). The common ones: `user_name` (`assignment_created`, `user_rejected_document`); `signer_full_name` (every `signer_*` event and `signature_requested`); `signer_email`, `signer_whatsapp_phone_number` and `notification_method` (`signature_requested`); `reviewer_name` (identity review decisions); `error_message` (`document_processing_failed`). `message` already carries the actor's name, translated, so clients can show it as is. A `*_at` key inside the payload is returned as an ISO 8601 string here, as in every API response, but as a Unix integer in webhook bodies.",
+          "description": "`[]` for the events that record nothing (`document_uploaded`, `document_metadata_ready`, `document_prepared`). Otherwise an event-specific snapshot taken when the event happened, with the same keys as the webhook of that event (see **Webhook Payloads**). The common ones: `user_name` (`assignment_created`, `user_rejected_document`); `signer_full_name` (every `signer_*` and `signature_*` event); `signer_email`, `signer_whatsapp_phone_number` and `notification_method` (the `signature_*` events); `reviewer_name` (identity review decisions); `error_message` (`document_processing_failed`). `message` already carries the actor's name, translated, so clients can show it as is. A `*_at` key inside the payload is returned as an ISO 8601 string here, as in every API response, but as a Unix integer in webhook bodies.",
           "type": [
             "object",
             "array",
@@ -2412,13 +2676,6 @@
             "Abandoned"
           ],
           "example": "InReview"
-        },
-        "provider": {
-          "type": "string",
-          "enum": [
-            "AssinafyVerify"
-          ],
-          "example": "AssinafyVerify"
         },
         "verification_method": {
           "type": "string",
@@ -2770,9 +3027,9 @@
         "id",
         "name",
         "message",
+        "team_id",
         "documents",
         "counts",
-        "signing_urls",
         "created_at"
       ],
       "properties": {
@@ -2788,6 +3045,14 @@
         "name": {
           "type": "string",
           "example": "Contrato de prestação de serviços"
+        },
+        "team_id": {
+          "description": "The team of its documents, which share one or none; `null` when everyone in the workspace sees them.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "example": null
         },
         "message": {
           "type": [
@@ -2911,7 +3176,7 @@
           }
         },
         "signing_urls": {
-          "description": "One entry per signer, as on an assignment (`SigningUrl`): the link of the document their invitation is sent from while it waits for them, else of their first document that still does (the e-mail page asks that document for the invitation again; any of their links opens the whole envelope).",
+          "description": "One entry per signer, as on an assignment (`SigningUrl`): the link of the document their invitation is sent from while it waits for them, else of their first document that still does (the e-mail page asks that document for the invitation again; any of their links opens the whole envelope). Left out for a read-only member.",
           "type": "array",
           "items": {
             "$ref": "#/components/schemas/SigningUrl"
@@ -2953,6 +3218,24 @@
           "type": "number",
           "minimum": 0,
           "example": 1.5
+        },
+        "allow_handoff": {
+          "description": "Paid plans only. A verified Email or Whatsapp signer can transfer all remaining eligible documents in the envelope once. One invitation is charged at the original channel price.",
+          "type": "boolean",
+          "default": false
+        },
+        "reminder": {
+          "description": "Automatic e-mail reminders, as on an assignment, for the whole envelope: each signer gets one for all their documents of it still to sign, from their invitation, and stopping them stops the envelope's. A document added later takes the envelope's. Left out or `null`, none; anything else answers `400`, and any on the free plan `403` (`PlanRestricted`). The estimate checks it and prices nothing for it.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "daily",
+            "weekly",
+            null
+          ],
+          "example": "weekly"
         },
         "signers": {
           "description": "Every signer of the envelope, once, by id: up to 20. They all sign at once: an envelope takes no `step`.",
@@ -2998,6 +3281,40 @@
                 "description": "As on an assignment: the signer signs inside your app, through an embed session, on every document of the envelope, the ones added later too. Their `signing_urls` entry has no link (`url` is `null`). An embed session minted on any of their documents still waiting for them lists the documents of the envelope they still have to sign, and the code their invitation carries verifies them there.",
                 "type": "boolean",
                 "default": false
+              },
+              "sign_as": {
+                "description": "As on an assignment: the capacity the signer signs in, here on every document of the envelope they are on, the ones added later too. `Sign`, plain signing, when left out or `null`; any other value prints on their row of each document's certificate page and is read back per document with **Get signer capacities**. Matched exactly; anything else answers `400` naming `signers[i].sign_as`. The estimate checks it and prices nothing for it.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "Sign",
+                  "Approve",
+                  "Acknowledge",
+                  "Party",
+                  "Witness",
+                  "Intervening",
+                  "Receipt",
+                  "IssuerEndorserGuarantor",
+                  "IssuerEndorserGuarantorSurety",
+                  "Surety",
+                  "PartySurety",
+                  "JointDebtor",
+                  "PartyJointDebtor",
+                  "ContractingParty",
+                  "ContractedParty",
+                  "Landlord",
+                  "Tenant",
+                  "Buyer",
+                  "Seller",
+                  "AttorneyInFact",
+                  "LegalRepresentative",
+                  "Employer",
+                  "Employee",
+                  null
+                ],
+                "example": "Witness"
               }
             },
             "type": "object"
@@ -3147,6 +3464,411 @@
           "type": "object"
         }
       ]
+    },
+    "WebhookEvent": {
+      "description": "Body of every webhook delivery. Timestamps in the body (`created_at`, and the `*_at` fields of `subject`/`object`) are Unix timestamps in seconds, not the ISO strings the REST responses use. `subject` and `object` are serialized from their current state when the delivery is sent.",
+      "required": [
+        "id",
+        "event",
+        "created_at",
+        "subject",
+        "object",
+        "account_id"
+      ],
+      "properties": {
+        "id": {
+          "description": "ID of the activity that produced the event.",
+          "type": "integer",
+          "example": 184467
+        },
+        "event": {
+          "description": "Event type. See **List webhook event types**; `webhook_test` is sent only by **Send a test delivery**.",
+          "type": "string",
+          "example": "signer_viewed_document"
+        },
+        "message": {
+          "description": "Reserved; currently always `null`.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "example": null
+        },
+        "payload": {
+          "description": "Event-specific parameters; keys vary per event.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "origin": {
+          "description": "Where the action came from, when it was triggered by a request.",
+          "properties": {
+            "ip": {
+              "type": "string",
+              "example": "203.0.113.7"
+            },
+            "user-agent": {
+              "type": "string",
+              "example": "Mozilla/5.0"
+            }
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "created_at": {
+          "description": "When the event was recorded (Unix timestamp, seconds).",
+          "type": "integer",
+          "example": 1790000000
+        },
+        "subject": {
+          "description": "Who performed the action: a `User`, `Signer` or `Account` (the endpoint itself in a `webhook_test`; the document itself for `document_expiring`, `document_expired`, `signature_reminder_sent` and an automatic reminder's `signature_requested`), plus a `type` property naming it. An `Account` comes without its members.",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "object": {
+          "description": "What the action was performed on: a `Document`, `Signer` or `Template` with its relations expanded (the endpoint itself in a `webhook_test`), plus a `type` property naming it.",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "account_id": {
+          "description": "ID of the account that owns the event.",
+          "type": "string",
+          "example": "65f1c2a9b3e4d5f6"
+        }
+      },
+      "type": "object"
+    },
+    "NotificationPolicy": {
+      "description": "The workspace's notification rules, set by its owners.",
+      "properties": {
+        "editable": {
+          "description": "Whether the requesting user is an owner and can change the policy.",
+          "type": "boolean",
+          "example": true
+        },
+        "owners_receive_all": {
+          "description": "Owners also get the push alerts for every member's documents. Each owner's own preferences still apply.",
+          "type": "boolean",
+          "example": false
+        },
+        "events": {
+          "$ref": "#/components/schemas/NotificationPolicyEvents"
+        }
+      },
+      "type": "object"
+    },
+    "NotificationPolicyEvents": {
+      "description": "Every e-mail and push alert, keyed by notification type, but the plan's usage notices (`PlanLimitNear`, `PlanLimitReached`), which each owner switches for themselves (Get my notification preferences). `false` means the workspace never sends it. New keys may be added.",
+      "properties": {
+        "DocumentCompleted": {
+          "type": "boolean",
+          "example": true
+        },
+        "SignerDeclined": {
+          "type": "boolean",
+          "example": true
+        },
+        "DocumentCancelled": {
+          "type": "boolean",
+          "example": true
+        },
+        "DocumentAboutToExpire": {
+          "type": "boolean",
+          "example": true
+        },
+        "DocumentExpired": {
+          "type": "boolean",
+          "example": true
+        },
+        "DocumentExpirationReset": {
+          "type": "boolean",
+          "example": true
+        },
+        "DocumentProcessingFailed": {
+          "type": "boolean",
+          "example": true
+        },
+        "TemplateProcessingFailed": {
+          "type": "boolean",
+          "example": true
+        },
+        "SignerWhatsappFailed": {
+          "type": "boolean",
+          "example": true
+        },
+        "ContractRenewalNotice": {
+          "type": "boolean",
+          "example": true
+        },
+        "ContractExpiring": {
+          "type": "boolean",
+          "example": true
+        },
+        "ContractExpired": {
+          "type": "boolean",
+          "example": true
+        },
+        "ContractRenewed": {
+          "type": "boolean",
+          "example": true
+        },
+        "SignerViewed": {
+          "type": "boolean",
+          "example": false
+        },
+        "SignerSigned": {
+          "type": "boolean",
+          "example": true
+        },
+        "SignerIdentityReviewRequired": {
+          "description": "Turns off the push only; the identity review e-mail is always sent.",
+          "type": "boolean",
+          "example": true
+        }
+      },
+      "type": "object"
+    },
+    "ResendCostEstimate": {
+      "description": "Credits a reminder to one signer will take, and whether the account can pay for it. A reminder uses no document.",
+      "properties": {
+        "total": {
+          "description": "Sum of the `breakdown` costs.",
+          "type": "number",
+          "example": 0.45
+        },
+        "breakdown": {
+          "type": "array",
+          "items": {
+            "properties": {
+              "code": {
+                "type": "string",
+                "example": "NotificationWhatsappResend"
+              },
+              "name": {
+                "type": "string",
+                "example": "Whatsapp Notification Resend"
+              },
+              "cost": {
+                "type": "number",
+                "example": 0.45
+              }
+            },
+            "type": "object"
+          }
+        },
+        "credit_balance": {
+          "description": "Credits available. `null` when the account's credits are not limited.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "example": 10
+        },
+        "has_sufficient_credits": {
+          "description": "Whether the reminder would pass its credit check now: the check the reminder itself makes, so a contract that allows overage passes with a low `credit_balance`, and a plan whose payment is pending doesn't, whatever the balance.",
+          "type": "boolean",
+          "example": true
+        }
+      },
+      "type": "object"
+    },
+    "ScheduledSend": {
+      "description": "A **Create assignment** or **Create envelope** request kept until `send_at`, then made as that route makes it, by the member who scheduled it.",
+      "required": [
+        "id",
+        "type",
+        "document_ids",
+        "status",
+        "send_at",
+        "next_attempt_at",
+        "assignment_id",
+        "envelope_id",
+        "failure_reason",
+        "created_at",
+        "processed_at"
+      ],
+      "properties": {
+        "resource": {
+          "type": "string",
+          "example": "scheduled_send"
+        },
+        "id": {
+          "type": "string",
+          "example": "64f1a2b3c4d5e6f708192a3b"
+        },
+        "type": {
+          "description": "What it creates.",
+          "type": "string",
+          "enum": [
+            "assignment",
+            "envelope"
+          ],
+          "example": "assignment"
+        },
+        "document_ids": {
+          "description": "The documents it sends: one for an assignment, the envelope's for an envelope. A deleted document is left out.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "example": [
+            "615601fab04c0a3147bb1246"
+          ]
+        },
+        "status": {
+          "description": "`pending` until `send_at` (or **Send a scheduled send now**); `processing` while its request is being made; then `sent` (the request was made; its invitations go out right after), `failed` or, if cancelled while pending, `cancelled`. A send whose run was interrupted while `processing` made nothing, and fails within about an hour.",
+          "type": "string",
+          "enum": [
+            "pending",
+            "processing",
+            "sent",
+            "cancelled",
+            "failed"
+          ],
+          "example": "pending"
+        },
+        "send_at": {
+          "description": "When it was scheduled to go. It stays as scheduled when the send is postponed (`next_attempt_at`).",
+          "type": "string",
+          "format": "date-time",
+          "example": "2026-11-20T12:00:00Z"
+        },
+        "next_attempt_at": {
+          "description": "Set while a `pending` send is postponed by the free plan's daily signer email limit: when it is tried again, as the limit has room for its invitations then. `null` for a send that was never held back.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time",
+          "example": null
+        },
+        "assignment_id": {
+          "description": "The assignment it created, once an `assignment` is `sent`.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "example": null
+        },
+        "envelope_id": {
+          "description": "The envelope it created, once an `envelope` is `sent`; `null` again once the envelope is deleted.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "example": null
+        },
+        "failure_reason": {
+          "description": "Why it was not sent, once `failed`: the refusal the create route answered then (no documents or credits left, a signer removed, the document already sent, the plan without Envelopes), that the workspace is being deleted, that the member who scheduled it left the workspace, or that the free plan's daily signer email limit held it back for 7 days after `send_at`. Written in Portuguese.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "example": null
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "example": "2026-11-14T18:00:00Z"
+        },
+        "processed_at": {
+          "description": "When it was sent, failed or cancelled.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time",
+          "example": null
+        }
+      },
+      "type": "object"
+    },
+    "Team": {
+      "description": "A team of a workspace, for workspaces whose plan includes Teams (others answer creating or changing a team, adding members, and a `team_id` sent, `403` with code `PlanRestricted`; a workspace that loses the feature keeps its teams, still read, unwound and enforced). Its documents and envelopes are seen by its members, or only by their sender, as `visibility` says; its templates by all its members, whatever `visibility` says; owners see every team's.",
+      "properties": {
+        "resource": {
+          "description": "Present in single-resource responses.",
+          "type": "string",
+          "example": "team"
+        },
+        "id": {
+          "type": "string",
+          "example": "7a1c2d3e4f5a6b7c8d9e0f1a2b3c"
+        },
+        "name": {
+          "type": "string",
+          "example": "Legal"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": [
+            "team",
+            "sender"
+          ],
+          "example": "team"
+        },
+        "member_ids": {
+          "description": "The members' ids, as the member list gives them.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "type": "object"
+    },
+    "WhatsappNotification": {
+      "description": "A rendered WhatsApp notification sent for an assignment, split into header/body/buttons as the signer would see them.",
+      "properties": {
+        "sent_at": {
+          "description": "When the message was sent.",
+          "type": "string",
+          "format": "date-time",
+          "example": "2026-07-07T12:00:00Z"
+        },
+        "header": {
+          "type": "string",
+          "example": "Documento para assinatura: Contrato de Servico"
+        },
+        "body": {
+          "type": "string"
+        },
+        "buttons": {
+          "type": "array",
+          "items": {
+            "properties": {
+              "text": {
+                "description": "The button label shown to the signer.",
+                "type": "string",
+                "example": "Abrir documento"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "phone_number": {
+          "description": "Recipient phone (E.164).",
+          "type": "string",
+          "example": "+5511999990001"
+        },
+        "signer_id": {
+          "type": "string",
+          "example": "a51edaee68a7"
+        }
+      },
+      "type": "object"
     }
   },
   "webhookSubscriptionInput": {
@@ -3310,6 +4032,9 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": []
         }
       ]
     },
@@ -3435,6 +4160,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:read"
+          ]
         }
       ]
     },
@@ -3454,6 +4184,10 @@
                   "description": "The file to upload: PDF, DOC, DOCX or ODT.",
                   "type": "string",
                   "format": "binary"
+                },
+                "team_id": {
+                  "description": "Files the document under a team you belong to (owners: any team of the workspace); its members see it, as the team is set up. Left out, `null` or empty, no team: everyone in the workspace sees it, as before.",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -3501,6 +4235,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
         }
       ]
     },
@@ -3555,6 +4294,11 @@
         },
         {
           "signerAccessCode": []
+        },
+        {
+          "oauth2": [
+            "documents:read"
+          ]
         }
       ]
     },
@@ -3621,6 +4365,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:read"
+          ]
         }
       ]
     },
@@ -3642,8 +4391,33 @@
                   "example": "Full name"
                 },
                 "type": {
+                  "description": "One of the types `GET /v1/field-types` lists.",
                   "type": "string",
                   "example": "text"
+                },
+                "choices": {
+                  "description": "A pick-one field's options (type `choice`): 2 to 20 different plain texts of up to 100 characters: no line break or other control character, `<`, `>` or HTML entity (`&amp;`), no space at either end, and only characters Windows-1252 has (the certificate prints them in it). Only a `choice` definition has them. Required for a `choice`; ignored for any other type.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "example": [
+                    "Mensal",
+                    "Anual"
+                  ]
+                },
+                "display": {
+                  "description": "How a `choice` is shown on the signing page: `menu` (a dropdown, also when left out or `null`) or `radio` (one button per choice, the box placed one line taller per choice). The certificate prints the chosen text either way. Ignored for any other type.",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "menu",
+                    "radio",
+                    null
+                  ],
+                  "example": "radio"
                 },
                 "regex": {
                   "type": [
@@ -3652,6 +4426,11 @@
                   ]
                 },
                 "is_required": {
+                  "description": "`true` when left out. A required `checkbox` must be ticked.",
+                  "type": "boolean"
+                },
+                "is_active": {
+                  "description": "`true` when left out.",
                   "type": "boolean"
                 }
               },
@@ -3700,6 +4479,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
         }
       ]
     },
@@ -3791,7 +4575,30 @@
         }
       },
       "response": {
-        "description": "Revoked"
+        "description": "Revoked",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "description": "Always empty.",
+                      "type": "array",
+                      "items": [],
+                      "maxItems": 0
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
       },
       "parameters": [],
       "security": []
@@ -3873,6 +4680,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:read"
+          ]
         }
       ]
     },
@@ -3953,6 +4765,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
         }
       ]
     },
@@ -4005,6 +4822,32 @@
           }
         },
         {
+          "name": "status",
+          "in": "query",
+          "description": "Comma-separated statuses, as `status` spells them (the first letter's case is free), e.g. `Ready`; a status that does not exist answers `400`. A number is read as the status's number: `1` `Uploading`, `2` `Uploaded`, `3` `Processing`, `4` `Ready`, `5` `Failed` (another number matches none), and `0` `New` within a list (`0,4`); `0` alone, like an empty value, filters nothing.",
+          "schema": {
+            "type": "string",
+            "example": "Ready"
+          }
+        },
+        {
+          "name": "tags",
+          "in": "query",
+          "description": "Comma-separated tag IDs; returns the templates having ALL listed tags, none when one is not a tag of the workspace.",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "sort",
+          "in": "query",
+          "description": "`name` or `updated_at`, ascending; prefix with `-` for descending (`-updated_at`, the default). Other values are ignored.",
+          "schema": {
+            "type": "string",
+            "example": "-updated_at"
+          }
+        },
+        {
           "name": "page",
           "in": "query",
           "description": "Page number.",
@@ -4033,6 +4876,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "templates:read"
+          ]
         }
       ]
     },
@@ -4080,6 +4928,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "account:read"
+          ]
         }
       ]
     },
@@ -4172,6 +5025,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "webhooks:write"
+          ]
         }
       ]
     },
@@ -4219,6 +5077,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "webhooks:write"
+          ]
         }
       ]
     },
@@ -4259,6 +5122,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:read"
+          ]
         }
       ]
     },
@@ -4315,6 +5183,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "webhooks:write"
+          ]
         }
       ]
     },
@@ -4376,6 +5249,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "account:read"
+          ]
         }
       ]
     },
@@ -4492,6 +5370,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "webhooks:write"
+          ]
         }
       ]
     },
@@ -4548,6 +5431,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "account:read"
+          ]
         }
       ]
     },
@@ -4661,6 +5549,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "webhooks:write"
+          ]
         }
       ]
     },
@@ -4719,6 +5612,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "webhooks:write"
+          ]
         }
       ]
     },
@@ -4863,6 +5761,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "webhooks:write"
+          ]
         }
       ]
     },
@@ -4978,6 +5881,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:read"
+          ]
         }
       ]
     },
@@ -5043,6 +5951,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:read"
+          ]
         }
       ]
     },
@@ -5185,7 +6098,7 @@
         {
           "name": "sort",
           "in": "query",
-          "description": "`-id` (default, newest first) or `id`.",
+          "description": "`-id` (default, newest first) or `id`; `event` or `-event` orders by event name.",
           "schema": {
             "type": "string"
           }
@@ -5219,6 +6132,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:read"
+          ]
         }
       ]
     },
@@ -5231,8 +6149,36 @@
           "application/json": {
             "schema": {
               "properties": {
+                "allow_handoff": {
+                  "description": "Paid plans only. A verified Email or Whatsapp signer can transfer once, without further approval. The original channels and invitation prices apply.",
+                  "type": "boolean",
+                  "default": false
+                },
+                "approvers": {
+                  "description": "Paid plans only. Distinct workspace contacts who review before the first signing step. Everyone must approve. A rejection stops the document. At least one signer remains required.",
+                  "type": "array",
+                  "items": {
+                    "required": [
+                      "id"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "verification_method": {
+                        "type": "string",
+                        "default": "Email",
+                        "enum": [
+                          "Email",
+                          "Whatsapp"
+                        ]
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
                 "method": {
-                  "description": "Send the method you will create the assignment with. With `collect`, a `DigitalCertificate` signer returns `400`, because certificate signing works only on `virtual` assignments.",
+                  "description": "Send the method you will create the assignment with. Defaults to `virtual`, as on Create assignment. With `collect`, a `DigitalCertificate` signer returns `400`, because certificate signing works only on `virtual` assignments.",
                   "type": "string",
                   "enum": [
                     "virtual",
@@ -5257,7 +6203,7 @@
                         "example": "Whatsapp"
                       },
                       "sign_as": {
-                        "description": "Checked as **Create assignment** checks it (`400` for anything else); `null` reads as `Sign`; it doesn't change the price.",
+                        "description": "Checked as **Create assignment** checks it (`400` for anything else); `null` or left out reads as `Sign`. It changes the price only for a contact listed twice: two entries that each give their `sign_as` (`Sign` and `Witness`, say) are one contact in two capacities, priced once (see `id`), while an entry that leaves it out beside one that gives it prices two signers.",
                         "type": [
                           "string",
                           "null"
@@ -5288,6 +6234,22 @@
                           "Employee",
                           null
                         ]
+                      },
+                      "step": {
+                        "description": "The signing order, as on **Create assignment**: a `DigitalCertificate` signer must be alone in its step (`400` otherwise). It doesn't change the price.",
+                        "type": "integer",
+                        "minimum": 1,
+                        "example": 1
+                      },
+                      "embedded": {
+                        "description": "Embedded signing, as on **Create assignment**: refused without the Embed plan feature (`403 PlanRestricted`) or with a verification method it doesn't support (`400`, as **Create assignment** lists them). It doesn't change the price.",
+                        "type": "boolean",
+                        "example": false
+                      },
+                      "id": {
+                        "description": "Optional here. A contact listed twice, once per capacity, as **Create assignment** takes them (the contact's id written exactly as it is, each entry with its own `sign_as`), is priced once, as it is charged once. Their two entries must then give the same `verification_method` and `notification_methods`, and the same `step` and `embedded`, read as **Create assignment** reads them (`400` otherwise). With `collect`, each of their fields must then name one of their two capacities, and each capacity needs a field, as **Create assignment** requires (`400` otherwise, also for a field whose `signer_id` is neither text nor a number); no other signer's fields are checked, as before.",
+                        "type": "string",
+                        "example": "615605f50e968054a5b7c9b8"
                       },
                       "notification_methods": {
                         "description": "The notification channel to price — exactly one per signer, subject to the same pairing rules as **Create assignment**. `Whatsapp` costs 0.45 credits per signer. Omit it to have it inferred from `verification_method`.",
@@ -5357,6 +6319,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
         }
       ]
     },
@@ -5446,6 +6413,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:read"
+          ]
         }
       ]
     },
@@ -5625,6 +6597,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:read"
+          ]
         }
       ]
     },
@@ -5699,6 +6676,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:read"
+          ]
         }
       ]
     },
@@ -5799,6 +6781,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
         }
       ]
     },
@@ -5878,6 +6865,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:read"
+          ]
         }
       ]
     },
@@ -5992,6 +6984,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
         }
       ]
     },
@@ -6090,6 +7087,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
         }
       ]
     },
@@ -6130,6 +7132,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:read"
+          ]
         }
       ]
     },
@@ -6161,7 +7168,7 @@
         {
           "name": "artifact",
           "in": "query",
-          "description": "`certificated`: the page, or the thumbnail, as it is in the signed document, with its signatures and stamps. Only for a certificated document, and only for the workspace's members and apps: `404` when the document isn't certificated or the caller uses a signer's access code. The first request for a page renders it with the pages around it, ten at a time, so it takes longer than the next ones; a request that finds the document's pages being rendered waits up to 30 seconds, then answers `503` with `Retry-After` if they still aren't ready; it answers `503` at once when the API is already rendering as many pages as it allows. Sent with `Cache-Control: no-store`. The certificate pages at the end of the signed file have no page ID and no render, and the visible seal of a document signed with a digital certificate is only in its `pades` file. Any other value is ignored.",
+          "description": "`certificated`: the page, or the thumbnail, as it is in the signed document, with its signatures and stamps. Only for a certificated document, and only for the workspace's members and apps: `404` when the document isn't certificated or the caller uses a signer's access code. The first request for a page renders it with the pages around it, ten at a time, and the first for the thumbnail renders the first page alone, so it takes longer than the next ones; a request that finds the document's pages being rendered waits up to 30 seconds, then answers `503` with `Retry-After` if they still aren't ready; it answers `503` at once when the API is already rendering as many pages as it allows. Sent with `Cache-Control: no-store`. The certificate pages at the end of the signed file have no page ID and no render, and the visible seal of a document signed with a digital certificate is only in its `pades` file. Any other value is ignored.",
           "schema": {
             "type": "string"
           }
@@ -6176,6 +7183,11 @@
         },
         {
           "signerAccessCode": []
+        },
+        {
+          "oauth2": [
+            "documents:read"
+          ]
         }
       ]
     },
@@ -6223,6 +7235,39 @@
                         },
                         "example": [
                           "Whatsapp"
+                        ]
+                      },
+                      "sign_as": {
+                        "description": "Checked as **Create document from template** checks it (`400` for anything else); `null` reads as `Sign`; it doesn't change the price.",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "Sign",
+                          "Approve",
+                          "Acknowledge",
+                          "Party",
+                          "Witness",
+                          "Intervening",
+                          "Receipt",
+                          "IssuerEndorserGuarantor",
+                          "IssuerEndorserGuarantorSurety",
+                          "Surety",
+                          "PartySurety",
+                          "JointDebtor",
+                          "PartyJointDebtor",
+                          "ContractingParty",
+                          "ContractedParty",
+                          "Landlord",
+                          "Tenant",
+                          "Buyer",
+                          "Seller",
+                          "AttorneyInFact",
+                          "LegalRepresentative",
+                          "Employer",
+                          "Employee",
+                          null
                         ]
                       }
                     },
@@ -6284,6 +7329,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "templates:write"
+          ]
         }
       ]
     },
@@ -6339,6 +7389,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "account:read"
+          ]
         }
       ]
     },
@@ -6746,6 +7801,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:read"
+          ]
         }
       ]
     },
@@ -6798,7 +7858,7 @@
         {
           "name": "Idempotency-Key",
           "in": "header",
-          "description": "Any text, case-sensitive and new for each envelope you mean to create (a UUID, say). Retrying with the same key after a lost response answers the envelope the first request created, and creates and charges nothing, whatever the body says. A key belongs to its workspace and doesn't expire. `409` with code `IdempotencyKeyInUse` if the first request is still running: try again. An empty value counts as no key, as on template documents.",
+          "description": "Any text, case-sensitive and new for each envelope you mean to create (a UUID, say). Retrying with the same key after a lost response answers the envelope the first request created, and creates and charges nothing, whatever the body says. A key belongs to its workspace and doesn't expire; one used for another member's envelope you don't see answers `409` without a code. `409` with code `IdempotencyKeyInUse` if the first request is still running: try again. An empty value counts as no key, as on template documents.",
           "required": false,
           "schema": {
             "type": "string",
@@ -6812,6 +7872,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
         }
       ]
     },
@@ -6868,6 +7933,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
         }
       ]
     },
@@ -6924,6 +7994,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:read"
+          ]
         }
       ]
     },
@@ -6982,6 +8057,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
         }
       ]
     },
@@ -7076,6 +8156,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
         }
       ]
     },
@@ -7131,7 +8216,7 @@
         {
           "name": "sort",
           "in": "query",
-          "description": "`-id` (default, newest first) or `id`.",
+          "description": "`-id` (default, newest first) or `id`; `event` or `-event` orders by event name.",
           "schema": {
             "type": "string"
           }
@@ -7165,6 +8250,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:read"
+          ]
         }
       ]
     },
@@ -7225,6 +8315,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:read"
+          ]
         }
       ]
     },
@@ -7305,6 +8400,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
         }
       ]
     },
@@ -7387,6 +8487,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
         }
       ]
     },
@@ -7468,6 +8573,11 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
         }
       ]
     },
@@ -7533,6 +8643,1728 @@
         },
         {
           "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/resend",
+      "requestBody": null,
+      "response": {
+        "description": "Resend result",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "properties": {
+                        "is_sent": {
+                          "type": "boolean"
+                        },
+                        "document_id": {
+                          "type": "string"
+                        },
+                        "signer_id": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "documentId",
+          "in": "path",
+          "description": "Document ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "assignmentId",
+          "in": "path",
+          "description": "The assignment ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "signerId",
+          "in": "path",
+          "description": "The signer ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/estimate-resend-cost",
+      "requestBody": null,
+      "response": {
+        "description": "Cost estimate",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ResendCostEstimate"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "documentId",
+          "in": "path",
+          "description": "Document ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "assignmentId",
+          "in": "path",
+          "description": "The assignment ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "signerId",
+          "in": "path",
+          "description": "The signer ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/documents/{documentId}/assignments/{assignmentId}/reset-expiration",
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "required": [
+                "expires_at"
+              ],
+              "properties": {
+                "expires_at": {
+                  "description": "An ISO 8601 date-time or date, or a Unix time; `null`, the number `0`, the text `0` or an empty string removes the expiration — the key itself is required. Must be at least one hour in the future and no later than 2106-02-07T06:28:15Z. A UTC offset in the value is honored (`2026-12-31T23:59:59-03:00` is `2027-01-01T02:59:59Z`); a value without one is read as UTC, and a date alone (`2026-12-31`) means 23:59 UTC that day. A number, or text that is one, is Unix time in seconds; a value that can't be read as a date, an impossible one such as `2030-02-30` included, answers `400`.",
+                  "example": "2099-12-31T23:59:59Z",
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "type": "object"
+            }
+          }
+        }
+      },
+      "response": {
+        "description": "The updated assignment",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Assignment"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "documentId",
+          "in": "path",
+          "description": "Document ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "assignmentId",
+          "in": "path",
+          "description": "The assignment ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/accounts/{accountId}/documents/search",
+      "requestBody": null,
+      "response": {
+        "description": "Matching documents",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Document"
+                      }
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "description": "Workspace account ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "expand",
+          "in": "query",
+          "description": "`awaiting_certification` adds whether each document only waits to be certificated. Other values are ignored.",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "awaiting_certification"
+            ]
+          }
+        },
+        {
+          "name": "search",
+          "in": "query",
+          "description": "Search term.",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "status",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "envelope_id",
+          "in": "query",
+          "description": "Only the members of this envelope. Anything but text answers `400`.",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "sort",
+          "in": "query",
+          "description": "`name` or `updated_at`, ascending; prefix with `-` for descending (`-updated_at`, the default). Other values are ignored.",
+          "schema": {
+            "type": "string",
+            "example": "-updated_at"
+          }
+        },
+        {
+          "name": "page",
+          "in": "query",
+          "description": "Page number.",
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "example": 1
+          }
+        },
+        {
+          "name": "per-page",
+          "in": "query",
+          "description": "Records per page: 20 by default, at most 50; a larger value answers 50 a page.",
+          "schema": {
+            "type": "integer",
+            "default": 20,
+            "maximum": 50,
+            "minimum": 1,
+            "example": 25
+          }
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:read"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/documents/{documentId}",
+      "requestBody": null,
+      "response": {
+        "description": "Document deleted",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": [],
+                      "example": []
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "documentId",
+          "in": "path",
+          "description": "Document ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "unassigned_only",
+          "in": "query",
+          "description": "`true` deletes the document only if it has no assignment, and never cancels one. A scheduled send that hasn't run yet is not an assignment: the document is deleted, and the send fails when it runs, as without the parameter. Absent or `false`: deleted as described above. `1`, `yes` and `on` read as `true`, `0`, `no` and `off` as `false`; any other value, an empty one included, answers `400`.",
+          "required": false,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/documents/{documentId}/cancel",
+      "requestBody": null,
+      "response": {
+        "description": "The cancelled document",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Document"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "documentId",
+          "in": "path",
+          "description": "Document ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/documents/{documentId}/team",
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "required": [
+                "team_id"
+              ],
+              "properties": {
+                "team_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": "object"
+            }
+          }
+        }
+      },
+      "response": {
+        "description": "The document",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Document"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "documentId",
+          "in": "path",
+          "description": "Document ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/accounts/{accountId}/envelopes/{envelopeId}/signers/{signerId}/estimate-resend-cost",
+      "requestBody": null,
+      "response": {
+        "description": "Cost estimate",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ResendCostEstimate"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "description": "Workspace account ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "envelopeId",
+          "in": "path",
+          "description": "The envelope ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "signerId",
+          "in": "path",
+          "description": "The signer ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/accounts/{accountId}/envelopes/{envelopeId}/team",
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "required": [
+                "team_id"
+              ],
+              "properties": {
+                "team_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": "object"
+            }
+          }
+        }
+      },
+      "response": {
+        "description": "The envelope",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DocumentEnvelope"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "description": "Workspace account ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "envelopeId",
+          "in": "path",
+          "description": "The envelope ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/documents/{documentId}/notification-history",
+      "requestBody": null,
+      "response": {
+        "description": "The signers' notification history",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "required": [
+                          "signer_id",
+                          "notification_history"
+                        ],
+                        "properties": {
+                          "signer_id": {
+                            "type": "string",
+                            "example": "615605f50e968054a5b7c9b8"
+                          },
+                          "notification_history": {
+                            "type": "array",
+                            "items": {
+                              "required": [
+                                "delivered_at",
+                                "opened_at"
+                              ],
+                              "type": "object",
+                              "allOf": [
+                                {
+                                  "$ref": "#/components/schemas/NotificationHistoryEntry"
+                                },
+                                {
+                                  "properties": {
+                                    "delivered_at": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "format": "date-time",
+                                      "example": "2026-07-07T12:00:05Z"
+                                    },
+                                    "opened_at": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "format": "date-time",
+                                      "example": "2026-07-07T12:30:00Z"
+                                    }
+                                  },
+                                  "type": "object"
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        "type": "object"
+                      }
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "documentId",
+          "in": "path",
+          "description": "Document ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:read"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/accounts/{accountId}/notification-policy",
+      "requestBody": null,
+      "response": {
+        "description": "The policy",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/NotificationPolicy"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "description": "Workspace account ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/accounts/{accountId}/notification-policy",
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "events": {
+                  "$ref": "#/components/schemas/NotificationPolicyEvents"
+                },
+                "owners_receive_all": {
+                  "type": "boolean",
+                  "example": true
+                }
+              },
+              "type": "object"
+            }
+          }
+        }
+      },
+      "response": {
+        "description": "The updated policy",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/NotificationPolicy"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "description": "Workspace account ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/documents/{documentId}/scheduled-sends",
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "description": "A **Create assignment** body (`method`, `signers`, `entries`, `message`, `expires_at` and the rest, as that route takes them) plus `send_at`.",
+              "required": [
+                "send_at",
+                "signers"
+              ],
+              "properties": {
+                "send_at": {
+                  "description": "When to send: ISO 8601 with its offset (none means UTC), or a Unix time. From one hour to 90 days ahead.",
+                  "example": "2026-11-20T09:00:00-03:00",
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                },
+                "method": {
+                  "description": "As in **Create assignment**; `virtual` when left out.",
+                  "type": "string",
+                  "enum": [
+                    "virtual",
+                    "collect"
+                  ],
+                  "example": "virtual"
+                },
+                "signers": {
+                  "description": "As in **Create assignment**; each must be a contact of the workspace.",
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "require_scroll_to_end": {
+                  "description": "As in **Create assignment**: a JSON boolean, or `null` or left out for none; anything else answers `400` now, when scheduling.",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "example": false
+                },
+                "expires_at": {
+                  "description": "As in **Create assignment**, an absolute time (ISO 8601 or a Unix time), or null for none; at least two hours after `send_at`, since the request must still have an hour left when it is made.",
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        }
+      },
+      "response": {
+        "description": "The scheduled send",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ScheduledSend"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "documentId",
+          "in": "path",
+          "description": "Document ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/accounts/{accountId}/scheduled-sends",
+      "requestBody": null,
+      "response": {
+        "description": "The workspace's scheduled sends",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ScheduledSend"
+                      }
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "description": "Workspace account ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "page",
+          "in": "query",
+          "description": "Page number.",
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "example": 1
+          }
+        },
+        {
+          "name": "per-page",
+          "in": "query",
+          "description": "Records per page: 20 by default, at most 50; a larger value answers 50 a page.",
+          "schema": {
+            "type": "integer",
+            "default": 20,
+            "maximum": 50,
+            "minimum": 1,
+            "example": 25
+          }
+        },
+        {
+          "name": "document_id",
+          "in": "query",
+          "description": "Only the sends of this document.",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "example": "615601fab04c0a3147bb1246"
+          }
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:read",
+            "documents:write"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/accounts/{accountId}/scheduled-sends",
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "description": "A **Create envelope** body plus `send_at`; each document's `expires_at` at least two hours after `send_at`.",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/EnvelopeCreateRequest"
+                },
+                {
+                  "required": [
+                    "send_at"
+                  ],
+                  "properties": {
+                    "send_at": {
+                      "description": "When to send: ISO 8601 with its offset (none means UTC), or a Unix time. From one hour to 90 days ahead.",
+                      "example": "2026-11-20T09:00:00-03:00",
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "integer"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "response": {
+        "description": "The scheduled send",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ScheduledSend"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "description": "Workspace account ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/accounts/{accountId}/scheduled-sends/{scheduledSendId}/cancel",
+      "requestBody": null,
+      "response": {
+        "description": "The cancelled scheduled send",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ScheduledSend"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "description": "Workspace account ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "scheduledSendId",
+          "in": "path",
+          "description": "The scheduled send ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/accounts/{accountId}/scheduled-sends/{scheduledSendId}/send",
+      "requestBody": null,
+      "response": {
+        "description": "The scheduled send, `sent`, with the assignment or envelope it created",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ScheduledSend"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "description": "Workspace account ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "scheduledSendId",
+          "in": "path",
+          "description": "The scheduled send ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:write"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/accounts/{accountId}/signers/{signerId}",
+      "requestBody": null,
+      "response": {
+        "description": "The signer",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Signer"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "description": "Workspace account ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "signerId",
+          "in": "path",
+          "description": "The signer ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:read"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/accounts/{accountId}/teams",
+      "requestBody": null,
+      "response": {
+        "description": "The teams",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Team"
+                      }
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "description": "Workspace account ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "teams:read"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/accounts/{accountId}/templates/{templateId}/team",
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "required": [
+                "team_id"
+              ],
+              "properties": {
+                "team_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": "object"
+            }
+          }
+        }
+      },
+      "response": {
+        "description": "The template",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Template"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "description": "Workspace account ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "templateId",
+          "in": "path",
+          "description": "The template ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "templates:write"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/accounts/{accountId}/webhooks/endpoints",
+      "requestBody": null,
+      "response": {
+        "description": "Endpoint deleted",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": [],
+                      "example": []
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "description": "Workspace account ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "url",
+          "in": "query",
+          "description": "The endpoint's URL.",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uri"
+          },
+          "example": "https://example.com/webhooks/assinafy"
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "webhooks:write"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/accounts/{accountId}/webhooks/endpoints/{endpointId}/test",
+      "requestBody": null,
+      "response": {
+        "description": "The entry of the test delivery",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/WebhookDispatch"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "description": "Workspace account ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "endpointId",
+          "in": "path",
+          "description": "The webhook endpoint ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "webhooks:write"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/documents/{documentId}/assignments/{assignmentId}/whatsapp-notifications",
+      "requestBody": null,
+      "response": {
+        "description": "WhatsApp notifications",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WhatsappNotification"
+                      }
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "documentId",
+          "in": "path",
+          "description": "Document ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "assignmentId",
+          "in": "path",
+          "description": "The assignment ID.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        },
+        {
+          "apiKeyAuth": []
+        },
+        {
+          "oauth2": [
+            "documents:read"
+          ]
         }
       ]
     }
@@ -7543,6 +10375,10 @@
     "document_prepared",
     "assignment_created",
     "signature_requested",
+    "signature_reminder_sent",
+    "signature_request_delivery_failed",
+    "signature_request_delivered",
+    "signature_request_opened",
     "signer_created",
     "signer_email_verified",
     "signer_whatsapp_verified",
@@ -7556,6 +10392,8 @@
     "signer_signed_document",
     "signer_rejected_document",
     "user_rejected_document",
+    "document_expiring",
+    "document_expired",
     "document_ready",
     "document_processing_failed",
     "template_created",
@@ -7568,11 +10406,7 @@
     "document_contract_renewed",
     "document_contract_terminated",
     "document_contract_amended",
-    "document_contract_amendment_updated",
-    "document_expired",
-    "document_expiring",
-    "signature_reminder_sent",
-    "signature_request_delivery_failed"
+    "document_contract_amendment_updated"
   ],
   "documentEvents": [
     "document_uploaded",
@@ -7580,6 +10414,10 @@
     "document_prepared",
     "assignment_created",
     "signature_requested",
+    "signature_reminder_sent",
+    "signature_request_delivery_failed",
+    "signature_request_delivered",
+    "signature_request_opened",
     "signer_email_verified",
     "signer_whatsapp_verified",
     "signer_data_confirmed",
@@ -7592,6 +10430,8 @@
     "signer_signed_document",
     "signer_rejected_document",
     "user_rejected_document",
+    "document_expiring",
+    "document_expired",
     "document_ready",
     "document_processing_failed",
     "document_contract_updated",
@@ -7601,11 +10441,7 @@
     "document_contract_renewed",
     "document_contract_terminated",
     "document_contract_amended",
-    "document_contract_amendment_updated",
-    "document_expired",
-    "document_expiring",
-    "signature_reminder_sent",
-    "signature_request_delivery_failed"
+    "document_contract_amendment_updated"
   ],
   "securitySchemes": {
     "bearerAuth": {
@@ -7622,13 +10458,13 @@
     },
     "signerAccessCode": {
       "type": "apiKey",
-      "description": "Signer access code used by signer-facing (Signing) endpoints instead of a user token: the code in the signer's signing link, sent as the `signer-access-code` query or body parameter. It can be used again and has no expiry; it stops working when the signing request is removed. Treat it as a secret.",
+      "description": "Signer access code used by signer-facing (Signing) endpoints instead of a user token: the code in the signer's signing link, sent as the `signer-access-code` query or body parameter, always as text (a number or any other JSON type counts as no code). It can be used again until 30 minutes after its signer is done (signed, or the document was declined, cancelled, expired or failed; for an envelope, done with every document of it they are on); from then on it shows the signer's status, sends the certified copy again and brands the page, and every other endpoint answers `410` (see **Signing**). Once the signing request is removed, as when its workspace is deleted, it reaches only those same endpoints, and every other one answers `401`. Treat it as a secret.",
       "name": "signer-access-code",
       "in": "query"
     },
     "oauth2": {
       "type": "oauth2",
-      "description": "OAuth 2.1 authorization code flow with mandatory PKCE (S256), for applications and AI assistants acting in a user's workspace with that user's permission — as opposed to `apiKeyAuth`/`bearerAuth`, which authenticate the workspace or user directly. A token carries only the scopes the user approved and works for one workspace. Endpoints are published by the authorization server at `https://auth.assinafy.com.br/.well-known/oauth-authorization-server`. An OAuth token cannot reach billing, account lifecycle, credential management or admin surfaces regardless of scope. A missing scope answers `403` with `WWW-Authenticate: Bearer error=\"insufficient_scope\"` naming it. See **OAuth Integration Guide** for the full flow.",
+      "description": "OAuth 2.1 authorization code flow with mandatory PKCE (S256), for applications and AI assistants acting in a user's workspace with that user's permission — as opposed to `apiKeyAuth`/`bearerAuth`, which authenticate the workspace or user directly. A token carries only the scopes the user approved and works for one workspace. Endpoints are published by the authorization server at `https://auth.assinafy.com.br/.well-known/oauth-authorization-server`. An OAuth token cannot reach billing, account lifecycle, credential management or admin surfaces regardless of scope. A missing scope answers `403` with `WWW-Authenticate: Bearer error=\"insufficient_scope\"` naming it or, for a scope an action checks itself, `message`. See **OAuth Integration Guide** for the full flow.",
       "flows": {
         "authorizationCode": {
           "authorizationUrl": "https://auth.assinafy.com.br/oauth/authorize",
@@ -7641,6 +10477,8 @@
             "templates:write": "Create, update and delete templates, their pages, roles, fields and tags.",
             "account:read": "Read the workspace's profile, theme and logo, its document KPIs (stats), its webhook subscription and endpoints, and which signing features it can use.",
             "webhooks:write": "Change the workspace's webhook subscription (delivery URL, events, contact email), deactivate it, manage webhook endpoints and re-send a delivery.",
+            "teams:read": "List the workspace's teams. Assinafy's own apps also read the workspace's members with it.",
+            "teams:write": "Create, change (name and visibility) and delete the workspace's teams, add or remove their members, and move everything a team holds to another team or to none (where the whole workspace sees it), for an owner who authorized the app. Never a member's credentials.",
             "openid": "Identify the authenticated user (OpenID Connect `sub` claim) and enable the `/v1/oauth/userinfo` endpoint.",
             "profile": "Include the user's name in the `id_token`/userinfo claims.",
             "email": "Include the user's email and its verification status in the `id_token`/userinfo claims.",

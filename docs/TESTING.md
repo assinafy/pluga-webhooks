@@ -46,6 +46,8 @@ A1/A3 exigem assinatura na interface do signatário com certificado ICP-Brasil c
 
 Biometria exige CPF válido, recurso ID Document + Face Match e captura consentida pelo próprio signatário. Teste aprovação direta, falha e revisão: InReview permite assinatura, pending_identity_review bloqueia certificação, aprovação de todas as revisões libera o arquivo e rejeição cancela o documento. Consulte o catálogo do ambiente antes de registrar eventos de identidade; sandbox e produção podem disponibilizar recursos em momentos diferentes. Não use dados biométricos ou destinatários reais sem autorização.
 
+Confirme a leitura de duas capacidades para um contato em `virtual` e um campo por capacidade em `collect`. Confira aprovação, transferência e rolagem com o plano adequado. Compare o histórico de notificações com os eventos de entrega e abertura. Para agendamentos, verifique a lista pelo documento e cancele enquanto estiver pendente. Valide o envio antecipado em um pedido separado e confirme o ID criado.
+
 ## Aceitação CLM
 
 Use somente documentos e contratos de teste. Cadastre termos, consulte a lista/família, altere com updated_at e confirme 409 com uma versão antiga. Vincule um aditivo e confirme que o pai só muda após certificated. Teste renovação com term atual, recusa do term antigo e encerramento. Leia os eventos document_contract_* e confirme recuperação por updated_at. Produção e sandbox podem disponibilizar CLM em momentos diferentes.

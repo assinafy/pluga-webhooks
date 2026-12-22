@@ -52,9 +52,10 @@ async function request(url: string, runtime: Runtime, fields?: Record<string, st
   }
   if (!response.ok) {
     await response.body?.cancel().catch(() => {});
-    throw new IntegrationError(fields && response.status >= 500 ? 'OAUTH_OUTCOME_UNKNOWN' : 'OAUTH_ERROR',
+    const transient = response.status === 408 || response.status >= 500;
+    throw new IntegrationError(fields && transient ? 'OAUTH_OUTCOME_UNKNOWN' : 'OAUTH_ERROR',
       `OAuth returned HTTP ${response.status}. Reconnect if the grant is expired or invalid.`,
-      { httpStatus: response.status, outcomeUnknown: Boolean(fields && response.status >= 500), safeToRetry: !fields && response.status >= 500 });
+      { httpStatus: response.status, outcomeUnknown: Boolean(fields && transient), safeToRetry: !fields && transient });
   }
   if (empty) { await response.body?.cancel().catch(() => {}); return undefined; }
   try { return JSON.parse(new TextDecoder().decode(await limitedBody(response, 1024 * 1024))); }

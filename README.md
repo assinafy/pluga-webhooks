@@ -41,7 +41,7 @@ Cada cliente confirma o workspace em `GET /accounts`. O kit não cria workspaces
 flowchart TD
   A[Conectar e escolher workspace] --> B[Criar ou reutilizar signatários]
   B --> C{Modelo ou PDF?}
-  C -->|Modelo ready| D[Criar documento e iniciar envio]
+  C -->|Modelo Ready| D[Criar documento e iniciar envio]
   C -->|PDF| E[Upload e aguardar metadata_ready]
   E --> F[Solicitar assinatura virtual ou collect]
   D --> G[Signatário verifica identidade e assina]
@@ -67,11 +67,12 @@ const signer = await runAction('create_signer', client, {
 
 ### 2. Prepare e envie o documento
 
-Para um modelo `ready`, mapeie cada papel Signer exatamente uma vez, CopyReceiver quando necessário e todos os campos Editor. A criação retorna `uploaded` com `assignment: null` e termina de processar em segundo plano. Use `idempotency_key` persistente por documento pretendido e `max_total_credits` da estimativa para limitar a cobrança.
+Para um modelo `Ready`, mapeie cada papel Signer exatamente uma vez, CopyReceiver quando necessário e todos os campos Editor. A criação retorna `uploaded` com `assignment: null` e termina de processar em segundo plano. Use `idempotency_key` persistente por documento pretendido e `max_total_credits` da estimativa para limitar a cobrança.
 
 ```js
 const sent = await runAction('create_document_from_template', client, {
   template_id: templateId,
+  idempotency_key: savedRequestKey,
   body: { signers: [{ id: signer.id, role_id: roleId, verification_method: 'Email' }] },
 });
 ```
@@ -88,6 +89,8 @@ Depois, chame `request_signatures` com `method: "virtual"` ou `"collect"`. O cli
 
 Para enviar vários PDFs juntos, aguarde `metadata_ready` em todos e crie um envelope com chave persistida via `client.post(await client.accountPath('/envelopes'), body, savedKey)`. Cada documento mantém sua assinatura e certificado. Consulte [fluxo e payloads de envelopes](docs/ENVELOPES.md).
 
+Para enviar depois, acrescente `send_at` ao pedido e use [agendamento](docs/API.md#agendamento). Confira `team_id` antes de enviar. Um modelo de equipe mantém o documento na mesma equipe.
+
 ### 3. Escolha verificação e notificação
 
 | Verificação | Notificação | Requisitos |
@@ -97,7 +100,11 @@ Para enviar vários PDFs juntos, aguarde `metadata_ready` em todos e crie um env
 | `DigitalCertificate` | `Email` ou `Whatsapp` | `virtual`, CPF/CNPJ, ICP-Brasil A1/A3 e um signatário por passo |
 | `IdDocumentFaceMatchBasic` | `Email` ou `Whatsapp` | CPF e recurso ID Document + Face Match |
 
-Use exatamente um canal em `notification_methods`. Em assignments, `sign_as` registra a capacidade jurídica (`Witness`, `Party`, `Buyer` etc.); omissão ou null equivale a `Sign`, e GET `/documents/DOCUMENT_ID/signer-capacities` confirma o valor efetivo. Certificado digital não funciona com `collect` nem com modelo que tenha campos Signer posicionados. `embedded: true` aceita Email/Whatsapp e usa sessão curta em iframe, emitida pelo backend com API key. Na biometria, a captura consentida ocorre na interface da Assinafy; não envie imagens no payload. `InReview` pode levar o documento a `pending_identity_review` até aprovação ou rejeição.
+Escolha um canal em `notification_methods` ou deixe a API inferir o canal. Em assignments, modelos e envelopes, `sign_as` registra a capacidade jurídica (`Witness`, `Party`, `Buyer` etc.); omissão ou null equivale a `Sign`, e GET `/documents/DOCUMENT_ID/signer-capacities` confirma o valor efetivo. Certificado digital não funciona com `collect` nem com modelo que tenha campos Signer posicionados. `embedded: true` aceita Email/Whatsapp e usa sessão curta em iframe, emitida pelo backend com API key. Na biometria, a captura consentida ocorre na interface da Assinafy; não envie imagens no payload. `InReview` pode levar o documento a `pending_identity_review` até aprovação ou rejeição.
+
+Em `request_signatures`, configure `copy_receiver_ids` para cópias e `approvers` para aprovação antes da assinatura. `reminder` controla lembretes, `allow_handoff` permite transferência e `require_scroll_to_end` exige percorrer o documento. Para a mesma pessoa assinar em duas capacidades, veja [regras e campos](docs/API.md#prazos-contatos-e-ordem-de-assinatura).
+
+Para [Embed](docs/API.md#assinatura-incorporada), registre a origem do site, solicite a assinatura com `embedded: true` e emita uma sessão por abertura do iframe. A URL expira em cinco minutos. Confirme o resultado consultando o documento.
 
 ### 4. Receba e autentique eventos
 
@@ -113,13 +120,13 @@ const event = normalizeEvent(JSON.parse(rawBody), accountId, request.headers.get
 
 Para trocar a chave com transição de 24 horas, use `rotateWebhookSecret(client, endpointId, { keep_previous: true })` e guarde o novo segredo. Verifique o corpo original e os headers `webhook-id`, `webhook-timestamp` e `webhook-signature`. Reserve `event.deduplication_key` atomicamente antes de efeitos repetíveis; o helper não mantém armazenamento. Se a Pluga não expuser corpo e headers originais, verifique em um receptor próprio antes de encaminhar.
 
-Eventos podem repetir e chegar fora de ordem. `document_ready` ocorre após certificação e revisões exigidas; `signer_signed_document` representa uma assinatura individual. `document_expiring`, `document_expired`, `signature_reminder_sent` e `signature_request_delivery_failed` também identificam o documento; o normalizador não repassa dados de contato do payload. Sempre confirme `object.id` por GET autenticado.
+Eventos podem repetir e chegar fora de ordem. `document_ready` ocorre após certificação e revisões exigidas; `signer_signed_document` representa uma assinatura individual. `document_expiring`, `document_expired`, `signature_reminder_sent`, `signature_request_delivered`, `signature_request_opened` e `signature_request_delivery_failed` também identificam o documento; o normalizador não repassa dados de contato do payload. Sempre confirme `object.id` por GET autenticado.
 
 ### 5. Confirme e baixe
 
 ```js
 const current = await runAction('get_document', client, { document_id: event.document_id });
-if (current.status === 'certificated') {
+if (current.status === 'certificated' && current.artifacts?.certificated) {
   const pdf = await client.binary(`/documents/${current.id}/download/certificated`);
 }
 ```
@@ -142,7 +149,7 @@ const session = await createOAuthAuthorization({
   clientSecret,
   environment: 'production',
   redirectUri: 'https://app.example.com/oauth/callback',
-  scopes: ['account:read', 'documents:read', 'documents:write', 'templates:read'],
+  scopes: ['account:read', 'documents:read', 'documents:write', 'templates:read', 'templates:write'],
 });
 const tokens = await exchangeOAuthCode(session, callbackUrl, clientSecret);
 ```
@@ -156,7 +163,7 @@ Guarde sessão e tokens por conexão. Para refresh token, solicite `offline_acce
 | 400 / 422 | Corrigir campos, papéis, canais ou geometria |
 | 401 | Reconectar ou renovar OAuth de forma serializada |
 | 403 | Conferir workspace, escopos e recurso do plano |
-| 429 | Respeitar `Retry-After` |
+| 429 | Conferir cota diária de e-mails e respeitar `Retry-After` |
 | Timeout / 5xx após escrita | Consultar o efeito antes de repetir |
 | Evento repetido | Reservar a chave e consultar o estado atual |
 

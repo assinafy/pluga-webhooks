@@ -28,7 +28,8 @@
         "per-page": 50
       },
       "response_data_key": "data",
-      "unique_key": "id"
+      "unique_key": "id",
+      "oauth_scope": "documents:read"
     },
     {
       "id": "list_templates",
@@ -40,7 +41,8 @@
         "per-page": 50
       },
       "response_data_key": "data",
-      "unique_key": "id"
+      "unique_key": "id",
+      "oauth_scope": "templates:read"
     },
     {
       "id": "list_documents",
@@ -52,7 +54,8 @@
         "per-page": 50
       },
       "response_data_key": "data",
-      "unique_key": "id"
+      "unique_key": "id",
+      "oauth_scope": "documents:read"
     },
     {
       "id": "create_signer",
@@ -74,9 +77,11 @@
           "email": "signatario@example.com",
           "whatsapp_phone_number": "+5548999990000",
           "government_id": "390.533.447-05",
-          "has_accepted_terms": false
+          "has_accepted_terms": false,
+          "language": null
         }
-      }
+      },
+      "oauth_scope": "documents:write"
     },
     {
       "id": "get_document",
@@ -94,6 +99,7 @@
           "id": "DOCUMENT_ID",
           "account_id": "ACCOUNT_ID",
           "template_id": null,
+          "team_id": null,
           "name": "document.pdf",
           "status": "pending_signature",
           "artifacts": {
@@ -126,6 +132,7 @@
                 "whatsapp_phone_number": "+5548999990000",
                 "government_id": "39053344705",
                 "has_accepted_terms": true,
+                "language": null,
                 "verification_method": "Email",
                 "notification_methods": [
                   "Email"
@@ -154,7 +161,8 @@
                 "email": "copy@example.com",
                 "whatsapp_phone_number": "+5548999990000",
                 "government_id": "39053344705",
-                "has_accepted_terms": true
+                "has_accepted_terms": true,
+                "language": null
               }
             ],
             "items": [
@@ -174,10 +182,11 @@
                   "email": "signer@example.com",
                   "whatsapp_phone_number": "+5548999990000",
                   "government_id": "39053344705",
-                  "has_accepted_terms": true
+                  "has_accepted_terms": true,
+                  "language": null
                 },
                 "field": {
-                  "resource": "field",
+                  "resource": "field_definition",
                   "id": "FIELD_ID",
                   "name": "Assinatura",
                   "type": "signature",
@@ -212,6 +221,7 @@
                   "whatsapp_phone_number": "+5548999990000",
                   "government_id": "39053344705",
                   "has_accepted_terms": true,
+                  "language": null,
                   "completed": false
                 }
               ]
@@ -243,7 +253,8 @@
           "envelope_id": null,
           "envelope": null
         }
-      }
+      },
+      "oauth_scope": "documents:read"
     },
     {
       "id": "get_signer_capacities",
@@ -259,7 +270,8 @@
             "sign_as": "Witness"
           }
         ]
-      }
+      },
+      "oauth_scope": "documents:read"
     },
     {
       "id": "create_document_from_template",
@@ -276,7 +288,8 @@
             "notification_methods": [
               "Email"
             ],
-            "embedded": false
+            "embedded": false,
+            "sign_as": "Party"
           }
         ],
         "editor_fields": [
@@ -295,6 +308,7 @@
           "id": "DOCUMENT_ID",
           "account_id": "ACCOUNT_ID",
           "template_id": "TEMPLATE_ID",
+          "team_id": null,
           "name": "document.pdf",
           "status": "uploaded",
           "artifacts": {
@@ -321,7 +335,8 @@
       },
       "headers": {
         "Idempotency-Key": "<UNIQUE_DOCUMENT_REQUEST_KEY>"
-      }
+      },
+      "oauth_scope": "templates:write"
     },
     {
       "id": "create_document_from_template_biometric",
@@ -338,7 +353,8 @@
             "notification_methods": [
               "Email"
             ],
-            "embedded": false
+            "embedded": false,
+            "sign_as": "Party"
           }
         ],
         "editor_fields": [
@@ -357,6 +373,7 @@
           "id": "DOCUMENT_ID",
           "account_id": "ACCOUNT_ID",
           "template_id": "TEMPLATE_ID",
+          "team_id": null,
           "name": "document.pdf",
           "status": "uploaded",
           "artifacts": {
@@ -380,7 +397,8 @@
           "verification_code": null,
           "verification_url": null
         }
-      }
+      },
+      "oauth_scope": "templates:write"
     },
     {
       "id": "request_signatures",
@@ -421,6 +439,7 @@
               "whatsapp_phone_number": "+5548999990000",
               "government_id": "39053344705",
               "has_accepted_terms": true,
+              "language": null,
               "verification_method": "Email",
               "notification_methods": [
                 "Email"
@@ -459,10 +478,11 @@
                 "email": "signer@example.com",
                 "whatsapp_phone_number": "+5548999990000",
                 "government_id": "39053344705",
-                "has_accepted_terms": true
+                "has_accepted_terms": true,
+                "language": null
               },
               "field": {
-                "resource": "field",
+                "resource": "field_definition",
                 "id": "FIELD_ID",
                 "name": "Assinatura",
                 "type": "signature",
@@ -497,6 +517,7 @@
                 "whatsapp_phone_number": "+5548999990000",
                 "government_id": "39053344705",
                 "has_accepted_terms": true,
+                "language": null,
                 "completed": false
               }
             ]
@@ -511,7 +532,8 @@
           "document_id": "DOCUMENT_ID",
           "created_at": "2026-10-28T12:00:00Z"
         }
-      }
+      },
+      "oauth_scope": "documents:write"
     },
     {
       "id": "request_signatures_biometric",
@@ -551,6 +573,7 @@
               "whatsapp_phone_number": "+5548999990000",
               "government_id": "39053344705",
               "has_accepted_terms": true,
+              "language": null,
               "verification_method": "IdDocumentFaceMatchBasic",
               "notification_methods": [
                 "Email"
@@ -589,10 +612,11 @@
                 "email": "signer@example.com",
                 "whatsapp_phone_number": "+5548999990000",
                 "government_id": "39053344705",
-                "has_accepted_terms": true
+                "has_accepted_terms": true,
+                "language": null
               },
               "field": {
-                "resource": "field",
+                "resource": "field_definition",
                 "id": "FIELD_ID",
                 "name": "Assinatura",
                 "type": "signature",
@@ -627,6 +651,7 @@
                 "whatsapp_phone_number": "+5548999990000",
                 "government_id": "39053344705",
                 "has_accepted_terms": true,
+                "language": null,
                 "completed": false
               }
             ]
@@ -641,7 +666,8 @@
           "document_id": "DOCUMENT_ID",
           "created_at": "2026-10-28T12:00:00Z"
         }
-      }
+      },
+      "oauth_scope": "documents:write"
     },
     {
       "id": "event_types",
@@ -649,13 +675,15 @@
       "method": "GET",
       "path": "/webhooks/event-types",
       "response_data_key": "data",
-      "unique_key": "id"
+      "unique_key": "id",
+      "oauth_scope": "documents:read"
     },
     {
       "id": "get_subscription",
       "name": "Consultar inscrição de webhook",
       "method": "GET",
-      "path": "/accounts/{accountId}/webhooks/subscriptions"
+      "path": "/accounts/{accountId}/webhooks/subscriptions",
+      "oauth_scope": "account:read"
     },
     {
       "id": "register_subscription",
@@ -673,7 +701,8 @@
           "signer_rejected_document",
           "document_processing_failed"
         ]
-      }
+      },
+      "oauth_scope": "webhooks:write"
     },
     {
       "id": "delivery_history",
@@ -711,13 +740,15 @@
             "duration_ms": 184
           }
         ]
-      }
+      },
+      "oauth_scope": "documents:read"
     },
     {
       "id": "list_webhook_endpoints",
       "name": "Consultar endpoints de webhook",
       "method": "GET",
-      "path": "/accounts/{accountId}/webhooks/endpoints"
+      "path": "/accounts/{accountId}/webhooks/endpoints",
+      "oauth_scope": "account:read"
     },
     {
       "id": "register_webhook_endpoint",
@@ -735,7 +766,8 @@
         "name": "Pluga",
         "is_active": true,
         "signing_enabled": true
-      }
+      },
+      "oauth_scope": "webhooks:write"
     },
     {
       "id": "update_webhook_endpoint",
@@ -745,14 +777,16 @@
       "setup_only": true,
       "body": {
         "is_active": false
-      }
+      },
+      "oauth_scope": "webhooks:write"
     },
     {
       "id": "delete_webhook_endpoint",
       "name": "Excluir endpoint de webhook",
       "method": "DELETE",
       "path": "/accounts/{accountId}/webhooks/endpoints/{endpointId}",
-      "setup_only": true
+      "setup_only": true,
+      "oauth_scope": "webhooks:write"
     },
     {
       "id": "webhook_secret",
@@ -798,7 +832,8 @@
             "email": "signer@example.com",
             "name": "Signatário de exemplo",
             "whatsapp_phone_number": "+5548999990000",
-            "embedded": false
+            "embedded": false,
+            "sign_as": "Party"
           }
         ],
         "editor_fields": [
@@ -817,6 +852,7 @@
           "id": "DOCUMENT_ID",
           "account_id": "ACCOUNT_ID",
           "template_id": "TEMPLATE_ID",
+          "team_id": null,
           "name": "document.pdf",
           "status": "uploaded",
           "artifacts": {
@@ -840,7 +876,8 @@
           "verification_code": null,
           "verification_url": null
         }
-      }
+      },
+      "oauth_scope": "templates:write"
     },
     {
       "id": "list_contracts",
@@ -895,7 +932,8 @@
             "updated_at": "2026-10-28T12:00:00Z"
           }
         ]
-      }
+      },
+      "oauth_scope": "documents:read"
     },
     {
       "id": "get_contract",
@@ -933,7 +971,8 @@
           "created_at": "2026-10-28T12:00:00Z",
           "updated_at": "2026-10-28T12:00:00Z"
         }
-      }
+      },
+      "oauth_scope": "documents:read"
     },
     {
       "id": "update_contract",
@@ -995,7 +1034,8 @@
           "updated_at": "2026-10-28T12:00:00Z"
         }
       },
-      "instructions": "No primeiro cadastro, omita updated_at. Em alterações, copie updated_at da última consulta do contrato."
+      "instructions": "No primeiro cadastro, omita updated_at. Em alterações, copie updated_at da última consulta do contrato.",
+      "oauth_scope": "documents:write"
     },
     {
       "id": "get_contract_family",
@@ -1070,7 +1110,8 @@
       },
       "query": {
         "expand": "document"
-      }
+      },
+      "oauth_scope": "documents:read"
     },
     {
       "id": "link_contract_amendment",
@@ -1119,7 +1160,8 @@
           "created_at": "2026-10-28T12:00:00Z",
           "updated_at": "2026-10-28T12:00:00Z"
         }
-      }
+      },
+      "oauth_scope": "documents:write"
     },
     {
       "id": "renew_contract",
@@ -1163,7 +1205,8 @@
           "created_at": "2026-10-28T12:00:00Z",
           "updated_at": "2026-10-28T12:00:00Z"
         }
-      }
+      },
+      "oauth_scope": "documents:write"
     },
     {
       "id": "terminate_contract",
@@ -1205,7 +1248,8 @@
           "created_at": "2026-10-28T12:00:00Z",
           "updated_at": "2026-10-28T12:00:00Z"
         }
-      }
+      },
+      "oauth_scope": "documents:write"
     },
     {
       "id": "retry_webhook_delivery",
@@ -1247,6 +1291,8 @@
         "name": "Documentos de exemplo",
         "message": "Contrato e anexos de exemplo.",
         "max_total_credits": 1.5,
+        "allow_handoff": false,
+        "reminder": null,
         "signers": [
           {
             "id": "SIGNER_ID",
@@ -1254,7 +1300,8 @@
             "notification_methods": [
               "Email"
             ],
-            "embedded": false
+            "embedded": false,
+            "sign_as": "Party"
           }
         ],
         "documents": [
@@ -1305,7 +1352,8 @@
           "blocking_reason": null,
           "message": null
         }
-      }
+      },
+      "oauth_scope": "documents:write"
     },
     {
       "id": "create_envelope",
@@ -1318,6 +1366,8 @@
         "name": "Documentos de exemplo",
         "message": "Contrato e anexos de exemplo.",
         "max_total_credits": 1.5,
+        "allow_handoff": false,
+        "reminder": null,
         "signers": [
           {
             "id": "SIGNER_ID",
@@ -1325,7 +1375,8 @@
             "notification_methods": [
               "Email"
             ],
-            "embedded": false
+            "embedded": false,
+            "sign_as": "Party"
           }
         ],
         "documents": [
@@ -1367,6 +1418,7 @@
           "resource": "envelope",
           "id": "ENVELOPE_ID",
           "name": "Documentos de exemplo",
+          "team_id": null,
           "message": "Contrato e anexos de exemplo.",
           "documents": [
             {
@@ -1402,7 +1454,8 @@
           ],
           "created_at": "2026-11-24T12:00:00Z"
         }
-      }
+      },
+      "oauth_scope": "documents:write"
     },
     {
       "id": "list_envelopes",
@@ -1419,6 +1472,7 @@
           {
             "id": "ENVELOPE_ID",
             "name": "Documentos de exemplo",
+            "team_id": null,
             "message": "Contrato e anexos de exemplo.",
             "documents": [
               {
@@ -1454,7 +1508,8 @@
             "created_at": "2026-11-24T12:00:00Z"
           }
         ]
-      }
+      },
+      "oauth_scope": "documents:read"
     },
     {
       "id": "get_envelope",
@@ -1467,6 +1522,7 @@
           "resource": "envelope",
           "id": "ENVELOPE_ID",
           "name": "Documentos de exemplo",
+          "team_id": null,
           "message": "Contrato e anexos de exemplo.",
           "documents": [
             {
@@ -1502,7 +1558,8 @@
           ],
           "created_at": "2026-11-24T12:00:00Z"
         }
-      }
+      },
+      "oauth_scope": "documents:read"
     },
     {
       "id": "update_envelope",
@@ -1522,6 +1579,7 @@
           "resource": "envelope",
           "id": "ENVELOPE_ID",
           "name": "Nome atualizado",
+          "team_id": null,
           "message": null,
           "documents": [
             {
@@ -1557,7 +1615,8 @@
           ],
           "created_at": "2026-11-24T12:00:00Z"
         }
-      }
+      },
+      "oauth_scope": "documents:write"
     },
     {
       "id": "add_envelope_document",
@@ -1600,6 +1659,7 @@
           "resource": "envelope",
           "id": "ENVELOPE_ID",
           "name": "Documentos de exemplo",
+          "team_id": null,
           "message": "Contrato e anexos de exemplo.",
           "documents": [
             {
@@ -1654,7 +1714,8 @@
           ],
           "created_at": "2026-11-24T12:00:00Z"
         }
-      }
+      },
+      "oauth_scope": "documents:write"
     },
     {
       "id": "list_envelope_activities",
@@ -1683,7 +1744,8 @@
             "document_name": "contrato.pdf"
           }
         ]
-      }
+      },
+      "oauth_scope": "documents:read"
     },
     {
       "id": "download_envelope",
@@ -1696,7 +1758,8 @@
         "certificate-page",
         "pades",
         "bundle"
-      ]
+      ],
+      "oauth_scope": "documents:read"
     },
     {
       "id": "remind_envelope_signer",
@@ -1710,7 +1773,8 @@
           "envelope_id": "ENVELOPE_ID",
           "signer_id": "SIGNER_ID"
         }
-      }
+      },
+      "oauth_scope": "documents:write"
     },
     {
       "id": "remove_envelope_document",
@@ -1723,6 +1787,7 @@
           "resource": "envelope",
           "id": "ENVELOPE_ID",
           "name": "Documentos de exemplo",
+          "team_id": null,
           "message": "Contrato e anexos de exemplo.",
           "documents": [
             {
@@ -1758,7 +1823,8 @@
           ],
           "created_at": "2026-11-24T12:00:00Z"
         }
-      }
+      },
+      "oauth_scope": "documents:write"
     },
     {
       "id": "cancel_envelope",
@@ -1774,7 +1840,8 @@
             "cancelled": true
           }
         ]
-      }
+      },
+      "oauth_scope": "documents:write"
     },
     {
       "id": "delete_envelope",
@@ -1784,7 +1851,674 @@
         "status": 200,
         "message": "",
         "data": []
+      },
+      "oauth_scope": "documents:write"
+    },
+    {
+      "id": "estimate_envelope_reminder",
+      "method": "POST",
+      "path": "/accounts/{accountId}/envelopes/{envelopeId}/signers/{signerId}/estimate-resend-cost",
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": {
+          "total": 0,
+          "breakdown": [],
+          "credit_balance": 10,
+          "has_sufficient_credits": true
+        }
+      },
+      "oauth_scope": "documents:write"
+    },
+    {
+      "id": "set_envelope_team",
+      "method": "PUT",
+      "path": "/accounts/{accountId}/envelopes/{envelopeId}/team",
+      "body": {
+        "team_id": "TEAM_ID"
+      },
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": {
+          "resource": "envelope",
+          "id": "ENVELOPE_ID",
+          "name": "Documentos de exemplo",
+          "team_id": "TEAM_ID",
+          "message": "Contrato e anexos de exemplo.",
+          "documents": [
+            {
+              "id": "DOCUMENT_ID",
+              "position": 1,
+              "name": "contrato.pdf",
+              "status": "pending_signature",
+              "artifacts": {
+                "original": "https://api.assinafy.com.br/v1/documents/DOCUMENT_ID/download/original",
+                "thumbnail": "https://api.assinafy.com.br/v1/documents/DOCUMENT_ID/thumbnail"
+              },
+              "signers": [
+                {
+                  "id": "SIGNER_ID",
+                  "full_name": "Signatário de exemplo",
+                  "email": "signer@example.com",
+                  "whatsapp_phone_number": null,
+                  "completed": false,
+                  "signed_at": null
+                }
+              ]
+            }
+          ],
+          "counts": {
+            "pending_signature": 1
+          },
+          "signing_urls": [
+            {
+              "signer_id": "SIGNER_ID",
+              "url": "https://app.assinafy.com.br/sign/DOCUMENT_ID?email=signer%40example.com",
+              "embedded": false
+            }
+          ],
+          "created_at": "2026-11-24T12:00:00Z"
+        }
+      },
+      "oauth_scope": "documents:write"
+    },
+    {
+      "id": "list_embed_origins",
+      "method": "GET",
+      "path": "/accounts/{accountId}/embed-origins",
+      "setup_only": true,
+      "api_key_only": true,
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": [
+          {
+            "id": "ORIGIN_ID",
+            "origin": "https://app.example.com",
+            "created_at": "2026-12-22T12:00:00Z"
+          }
+        ]
       }
+    },
+    {
+      "id": "add_embed_origin",
+      "method": "POST",
+      "path": "/accounts/{accountId}/embed-origins",
+      "setup_only": true,
+      "api_key_only": true,
+      "body": {
+        "origin": "https://app.example.com"
+      },
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": {
+          "id": "ORIGIN_ID",
+          "origin": "https://app.example.com",
+          "created_at": "2026-12-22T12:00:00Z"
+        }
+      }
+    },
+    {
+      "id": "update_embed_origin",
+      "method": "PUT",
+      "path": "/accounts/{accountId}/embed-origins/{originId}",
+      "setup_only": true,
+      "api_key_only": true,
+      "body": {
+        "origin": "https://app.example.com"
+      },
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": {
+          "id": "ORIGIN_ID",
+          "origin": "https://app.example.com",
+          "created_at": "2026-12-22T12:00:00Z"
+        }
+      }
+    },
+    {
+      "id": "delete_embed_origin",
+      "method": "DELETE",
+      "path": "/accounts/{accountId}/embed-origins/{originId}",
+      "setup_only": true,
+      "api_key_only": true,
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": []
+      }
+    },
+    {
+      "id": "create_embed_session",
+      "method": "POST",
+      "path": "/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/embed-sessions",
+      "api_key_only": true,
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": {
+          "url": "https://app.assinafy.com.br/embed/ONE_TIME_TOKEN",
+          "expires_at": "2026-12-22T12:05:00Z"
+        }
+      }
+    },
+    {
+      "id": "notification_history",
+      "method": "GET",
+      "path": "/documents/{documentId}/notification-history",
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": [
+          {
+            "signer_id": "SIGNER_ID",
+            "notification_history": [
+              {
+                "event": "signature_request",
+                "status": "delivered",
+                "error_code": null,
+                "error_message": null,
+                "sent_at": "2026-12-22T12:00:00Z",
+                "failed_at": null,
+                "delivered_at": "2026-12-22T12:00:15Z",
+                "opened_at": null
+              }
+            ]
+          }
+        ]
+      },
+      "oauth_scope": "documents:read"
+    },
+    {
+      "id": "whatsapp_notifications",
+      "method": "GET",
+      "path": "/documents/{documentId}/assignments/{assignmentId}/whatsapp-notifications",
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": [
+          {
+            "sent_at": "2026-12-22T12:00:00Z",
+            "header": "Assinatura",
+            "body": "Convite de exemplo",
+            "buttons": [
+              {
+                "text": "Abrir documento"
+              }
+            ],
+            "phone_number": "+12025550123",
+            "signer_id": "SIGNER_ID"
+          }
+        ]
+      },
+      "oauth_scope": "documents:read"
+    },
+    {
+      "id": "estimate_reminder",
+      "method": "POST",
+      "path": "/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/estimate-resend-cost",
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": {
+          "total": 0,
+          "breakdown": [],
+          "credit_balance": 10,
+          "has_sufficient_credits": true
+        }
+      },
+      "oauth_scope": "documents:write"
+    },
+    {
+      "id": "remind_signer",
+      "method": "PUT",
+      "path": "/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/resend",
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": {
+          "is_sent": true,
+          "document_id": "DOCUMENT_ID",
+          "signer_id": "SIGNER_ID"
+        }
+      },
+      "oauth_scope": "documents:write"
+    },
+    {
+      "id": "reset_expiration",
+      "method": "PUT",
+      "path": "/documents/{documentId}/assignments/{assignmentId}/reset-expiration",
+      "body": {
+        "expires_at": null
+      },
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": {
+          "resource": "assignment",
+          "id": "ASSIGNMENT_ID",
+          "sender_email": "sender@example.com",
+          "method": "virtual",
+          "expires_at": null,
+          "message": null,
+          "signers": [
+            {
+              "resource": "signer",
+              "id": "SIGNER_ID",
+              "full_name": "Signatário de exemplo",
+              "email": "signer@example.com",
+              "whatsapp_phone_number": "+5548999990000",
+              "government_id": "39053344705",
+              "has_accepted_terms": true,
+              "language": null,
+              "verification_method": "Email",
+              "notification_methods": [
+                "Email"
+              ],
+              "step": 1,
+              "notified": true,
+              "identity_verification_status": null,
+              "completed": false,
+              "notification_history": [
+                {
+                  "event": "signature_request",
+                  "status": "sent",
+                  "error_code": null,
+                  "error_message": null,
+                  "sent_at": "2026-10-28T12:00:00Z",
+                  "failed_at": null
+                }
+              ]
+            }
+          ],
+          "copy_receivers": [],
+          "items": [
+            {
+              "id": "ITEM_ID",
+              "page": {
+                "id": "PAGE_ID",
+                "number": 1,
+                "height": 2100,
+                "width": 1275,
+                "download_url": "https://api.assinafy.com.br/v1/documents/DOCUMENT_ID/pages/PAGE_ID/download"
+              },
+              "signer": {
+                "resource": "signer",
+                "id": "SIGNER_ID",
+                "full_name": "Signatário de exemplo",
+                "email": "signer@example.com",
+                "whatsapp_phone_number": "+5548999990000",
+                "government_id": "39053344705",
+                "has_accepted_terms": true,
+                "language": null
+              },
+              "field": {
+                "resource": "field_definition",
+                "id": "FIELD_ID",
+                "name": "Assinatura",
+                "type": "signature",
+                "regex": null,
+                "is_pre_defined": true,
+                "is_active": true,
+                "is_required": true,
+                "is_standard": true,
+                "is_read_only": false,
+                "is_visible": true
+              },
+              "display_settings": {
+                "left": 20,
+                "top": 30,
+                "width": 100,
+                "height": 50,
+                "fontSize": 20
+              },
+              "value": null,
+              "completed": false
+            }
+          ],
+          "summary": {
+            "signer_count": 1,
+            "completed_count": 0,
+            "signers": [
+              {
+                "resource": "signer",
+                "id": "SIGNER_ID",
+                "full_name": "Signatário de exemplo",
+                "email": "signer@example.com",
+                "whatsapp_phone_number": "+5548999990000",
+                "government_id": "39053344705",
+                "has_accepted_terms": true,
+                "language": null,
+                "completed": false
+              }
+            ]
+          },
+          "signing_urls": [
+            {
+              "signer_id": "SIGNER_ID",
+              "url": "https://app.assinafy.com.br/sign/DOCUMENT_ID?email=signer%40example.com",
+              "embedded": false
+            }
+          ],
+          "document_id": "DOCUMENT_ID",
+          "created_at": "2026-10-28T12:00:00Z"
+        }
+      },
+      "oauth_scope": "documents:write"
+    },
+    {
+      "id": "notification_policy",
+      "method": "GET",
+      "path": "/accounts/{accountId}/notification-policy",
+      "api_key_only": true,
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": {
+          "editable": true,
+          "owners_receive_all": false,
+          "events": {
+            "DocumentCompleted": true,
+            "SignerDeclined": true,
+            "DocumentCancelled": true,
+            "DocumentAboutToExpire": true,
+            "DocumentExpired": true,
+            "DocumentExpirationReset": true,
+            "DocumentProcessingFailed": true,
+            "TemplateProcessingFailed": true,
+            "SignerWhatsappFailed": true,
+            "ContractRenewalNotice": true,
+            "ContractExpiring": true,
+            "ContractExpired": true,
+            "ContractRenewed": true,
+            "SignerViewed": true,
+            "SignerSigned": true,
+            "SignerIdentityReviewRequired": true
+          }
+        }
+      }
+    },
+    {
+      "id": "update_notification_policy",
+      "method": "PUT",
+      "path": "/accounts/{accountId}/notification-policy",
+      "setup_only": true,
+      "api_key_only": true,
+      "body": {
+        "owners_receive_all": false,
+        "events": {
+          "SignerSigned": true
+        }
+      },
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": {
+          "editable": true,
+          "owners_receive_all": false,
+          "events": {
+            "DocumentCompleted": true,
+            "SignerDeclined": true,
+            "DocumentCancelled": true,
+            "DocumentAboutToExpire": true,
+            "DocumentExpired": true,
+            "DocumentExpirationReset": true,
+            "DocumentProcessingFailed": true,
+            "TemplateProcessingFailed": true,
+            "SignerWhatsappFailed": true,
+            "ContractRenewalNotice": true,
+            "ContractExpiring": true,
+            "ContractExpired": true,
+            "ContractRenewed": true,
+            "SignerViewed": true,
+            "SignerSigned": true,
+            "SignerIdentityReviewRequired": true
+          }
+        }
+      }
+    },
+    {
+      "id": "list_teams",
+      "method": "GET",
+      "path": "/accounts/{accountId}/teams",
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": [
+          {
+            "id": "TEAM_ID",
+            "name": "Vendas",
+            "visibility": "team",
+            "member_ids": [
+              "USER_ID"
+            ],
+            "created_at": "2026-12-22T12:00:00Z",
+            "updated_at": "2026-12-22T12:00:00Z"
+          }
+        ]
+      },
+      "oauth_scope": "teams:read"
+    },
+    {
+      "id": "test_webhook_endpoint",
+      "method": "POST",
+      "path": "/accounts/{accountId}/webhooks/endpoints/{endpointId}/test",
+      "setup_only": true,
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": {
+          "resource": "activity_dispatching_history",
+          "id": "10001",
+          "event": "webhook_test",
+          "activity_id": 10001,
+          "endpoint_id": "ENDPOINT_ID",
+          "endpoint": "https://receiver.example.com/hook",
+          "payload": null,
+          "delivered": true,
+          "webhook_id": "MESSAGE_ID",
+          "attempt": null,
+          "kind": "manual",
+          "will_retry": false,
+          "http_status": 200,
+          "response_body": null,
+          "error": null,
+          "created_at": "2026-10-28T12:00:00Z",
+          "updated_at": "2026-10-28T12:00:00Z",
+          "duration_ms": 184
+        }
+      },
+      "oauth_scope": "webhooks:write"
+    },
+    {
+      "id": "delete_webhook_by_url",
+      "method": "DELETE",
+      "path": "/accounts/{accountId}/webhooks/endpoints",
+      "setup_only": true,
+      "query": {
+        "url": "https://receiver.example.com/private-hook"
+      },
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": []
+      },
+      "oauth_scope": "webhooks:write"
+    },
+    {
+      "id": "schedule_assignment",
+      "method": "POST",
+      "path": "/documents/{documentId}/scheduled-sends",
+      "body": {
+        "send_at": "2026-12-24T12:00:00Z",
+        "method": "virtual",
+        "signers": [
+          {
+            "id": "SIGNER_ID",
+            "verification_method": "Email",
+            "notification_methods": [
+              "Email"
+            ]
+          }
+        ],
+        "require_scroll_to_end": true,
+        "expires_at": null
+      },
+      "instructions": "Substitua send_at por um instante entre uma hora e 90 dias no futuro.",
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": {
+          "resource": "scheduled_send",
+          "id": "SCHEDULED_SEND_ID",
+          "type": "assignment",
+          "document_ids": [
+            "DOCUMENT_ID"
+          ],
+          "status": "pending",
+          "send_at": "2026-12-24T12:00:00Z",
+          "next_attempt_at": null,
+          "assignment_id": null,
+          "envelope_id": null,
+          "failure_reason": null,
+          "created_at": "2026-12-22T12:00:00Z",
+          "processed_at": null
+        }
+      },
+      "oauth_scope": "documents:write"
+    },
+    {
+      "id": "schedule_envelope",
+      "method": "POST",
+      "path": "/accounts/{accountId}/scheduled-sends",
+      "body": {
+        "send_at": "2026-12-24T12:00:00Z",
+        "name": "Documentos de exemplo",
+        "signers": [
+          {
+            "id": "SIGNER_ID",
+            "sign_as": "Party"
+          }
+        ],
+        "documents": [
+          {
+            "id": "DOCUMENT_ID",
+            "method": "virtual",
+            "signer_ids": [
+              "SIGNER_ID"
+            ]
+          }
+        ]
+      },
+      "instructions": "Substitua send_at por um instante entre uma hora e 90 dias no futuro.",
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": {
+          "resource": "scheduled_send",
+          "id": "SCHEDULED_SEND_ID",
+          "type": "envelope",
+          "document_ids": [
+            "DOCUMENT_ID"
+          ],
+          "status": "pending",
+          "send_at": "2026-12-24T12:00:00Z",
+          "next_attempt_at": null,
+          "assignment_id": null,
+          "envelope_id": null,
+          "failure_reason": null,
+          "created_at": "2026-12-22T12:00:00Z",
+          "processed_at": null
+        }
+      },
+      "oauth_scope": "documents:write"
+    },
+    {
+      "id": "list_scheduled_sends",
+      "method": "GET",
+      "path": "/accounts/{accountId}/scheduled-sends",
+      "query": {
+        "document_id": "DOCUMENT_ID",
+        "page": 1,
+        "per-page": 50
+      },
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": [
+          {
+            "id": "SCHEDULED_SEND_ID",
+            "type": "assignment",
+            "document_ids": [
+              "DOCUMENT_ID"
+            ],
+            "status": "pending",
+            "send_at": "2026-12-24T12:00:00Z",
+            "next_attempt_at": null,
+            "assignment_id": null,
+            "envelope_id": null,
+            "failure_reason": null,
+            "created_at": "2026-12-22T12:00:00Z",
+            "processed_at": null
+          }
+        ]
+      },
+      "oauth_scope": "documents:read documents:write"
+    },
+    {
+      "id": "cancel_scheduled_send",
+      "method": "PUT",
+      "path": "/accounts/{accountId}/scheduled-sends/{scheduledSendId}/cancel",
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": {
+          "resource": "scheduled_send",
+          "id": "SCHEDULED_SEND_ID",
+          "type": "assignment",
+          "document_ids": [
+            "DOCUMENT_ID"
+          ],
+          "status": "cancelled",
+          "send_at": "2026-12-24T12:00:00Z",
+          "next_attempt_at": null,
+          "assignment_id": null,
+          "envelope_id": null,
+          "failure_reason": null,
+          "created_at": "2026-12-22T12:00:00Z",
+          "processed_at": "2026-12-22T12:30:00Z"
+        }
+      },
+      "oauth_scope": "documents:write"
+    },
+    {
+      "id": "send_scheduled_send",
+      "method": "PUT",
+      "path": "/accounts/{accountId}/scheduled-sends/{scheduledSendId}/send",
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": {
+          "resource": "scheduled_send",
+          "id": "SCHEDULED_SEND_ID",
+          "type": "assignment",
+          "document_ids": [
+            "DOCUMENT_ID"
+          ],
+          "status": "sent",
+          "send_at": "2026-12-24T12:00:00Z",
+          "next_attempt_at": null,
+          "assignment_id": "ASSIGNMENT_ID",
+          "envelope_id": null,
+          "failure_reason": null,
+          "created_at": "2026-12-22T12:00:00Z",
+          "processed_at": "2026-12-22T12:30:00Z"
+        }
+      },
+      "oauth_scope": "documents:write"
     }
   ],
   "environments": {

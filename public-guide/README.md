@@ -43,7 +43,7 @@ Insira a chave somente nos headers da conexão/requisição. Não use a chave na
 
 *Tela real da conexão usada no teste. A captura mostra uma ação Webhooks simples; para ações com listas de signatários, use HTTP Request no modo JSON conforme o passo 5.*
 
-O evento `document_ready` informa que o documento foi certificado, após assinaturas e revisões de identidade necessárias. Para acompanhar cada assinatura individual, use `signer_signed_document` em um fluxo separado. O catálogo também oferece `document_expiring`, `document_expired`, `signature_reminder_sent` e `signature_request_delivery_failed`; confirme o documento por GET e não encaminhe contatos do payload a destinos que não precisem deles.
+O evento `document_ready` informa que o documento foi certificado, após assinaturas e revisões de identidade necessárias. Para acompanhar cada assinatura individual, use `signer_signed_document` em um fluxo separado. O catálogo também oferece `document_expiring`, `document_expired`, `signature_reminder_sent`, `signature_request_delivered`, `signature_request_opened` e `signature_request_delivery_failed`; confirme o documento por GET e não encaminhe contatos do payload a destinos que não precisem deles.
 
 ## 3. Configure o webhook na Assinafy
 
@@ -208,13 +208,15 @@ As duas chamadas de envio aceitam os mesmos métodos em `signers`. Use exatament
 | `DigitalCertificate` | `["Email"]` ou `["Whatsapp"]` | Assignment `virtual`, CPF/CNPJ, certificado ICP-Brasil A1/A3 e recurso do plano; um signatário por passo |
 | `IdDocumentFaceMatchBasic` | `["Email"]` ou `["Whatsapp"]` | CPF, recurso ID Document + Face Match; captura consentida pelo signatário |
 
-Em `request_signatures`, `sign_as` pode registrar a capacidade do signatário, como `Witness`, `Party`, `Buyer` ou `Seller`; omissão e null equivalem a `Sign`. Consulte GET `/documents/DOCUMENT_ID/signer-capacities` para ler os valores efetivos na ordem do assignment. A capacidade não aparece no retorno de criação nem no webhook.
+Em assignments, modelos e envelopes, `sign_as` pode registrar a capacidade do signatário, como `Witness`, `Party`, `Buyer` ou `Seller`; omissão e null equivalem a `Sign`. Consulte GET `/documents/DOCUMENT_ID/signer-capacities` para ler os valores efetivos na ordem do assignment. A capacidade não aparece no retorno de criação nem no webhook.
 
 Biometria usa foto do documento, foto com o documento e prova de vida na interface da Assinafy. Não envie imagens ou dados biométricos à Pluga. Se a verificação ficar InReview, o signatário ainda pode assinar; o documento aguarda `pending_identity_review` até a conta aprovar todas as revisões. Rejeitar uma revisão cancela o documento. Confirme sempre `certificated` antes de baixar o arquivo final. Consulte o catálogo do ambiente para eventos de identidade e os endpoints de estimativa de custo antes de envios cobrados.
 
 `DigitalCertificate` não funciona com `collect`: use `method: "virtual"`. No envio por modelo, escolha um modelo sem campos posicionados para papéis Signer; esses campos geram um assignment `collect`. O cliente recusa as duas combinações com `DIGITAL_CERTIFICATE_REQUIRES_VIRTUAL` antes do envio.
 
 ## Envelopes
+
+Use `copy_receiver_ids` para cópias. Para enviar mais tarde, escolha `schedule_assignment` ou `schedule_envelope` e atualize `send_at`. As [regras de assinatura](../docs/API.md#prazos-contatos-e-ordem-de-assinatura) detalham aprovadores, prazos, lembretes e duas capacidades para uma mesma pessoa.
 
 As receitas incluem estimativa, criação idempotente, consultas, alterações, adição/remoção de documentos, lembretes, cancelamento e ZIPs. Agrupe PDFs já em metadata_ready, com signatários existentes; cada documento mantém status, assinatura e certificado próprios. Veja [requests, responses e fluxo completo](../docs/ENVELOPES.md).
 

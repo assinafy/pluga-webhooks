@@ -34,7 +34,7 @@ test('subscription lookup never interprets 403 or malformed response as no subsc
 });
 test('bad registration inputs and unknown events do not write', async () => {
   const empty = mock([]);
-  for (const change of [{ url: 'http://receiver.example.com' }, { url: 'https://user:pass@receiver.example.com' },
+  for (const change of [{ url: 'invalid' }, { url: 'http://receiver.example.com' }, { url: 'https://user:pass@receiver.example.com' },
     { url: 'https://127.0.0.1' }, { url: 'https://localhost' }, { url: 'https://receiver.example.com/#secret' },
     { email: '' }, { events: [] }, { events: ['document_ready', 'document_ready'] }, { is_active: 'true' }, { unsupported: true }]) {
     await assert.rejects(registerSubscription(client(empty), { ...subscription, ...change }));
@@ -78,7 +78,7 @@ test('signer/template events and new event types do not invent a document ID', (
   }
 });
 test('deadline and delivery events normalize as document events without exposing recipients', () => {
-  for (const name of ['document_expiring', 'document_expired', 'signature_reminder_sent', 'signature_request_delivery_failed']) {
+  for (const name of ['document_expiring', 'document_expired', 'signature_reminder_sent', 'signature_request_delivery_failed', 'signature_request_delivered', 'signature_request_opened']) {
     const normalized = normalizeEvent({ ...event, event: name, payload: { signer_email: 'private@example.com' } }, 'workspace_example');
     assert.equal(normalized.document_id, 'document_example'); assert.equal(JSON.stringify(normalized).includes('private'), false);
   }
@@ -94,4 +94,25 @@ test('local inbound acceptance: webhook triggers an authenticated document read 
 test('read-only subscription check needs no PUT', async () => {
   const m = mock([workspaceStep(), { response: ok(subscription), check(_, init) { assert.equal(init.method, 'GET'); } }]);
   assert.deepEqual(await getSubscription(client(m)), subscription); m.done();
+});
+
+test('manual test delivery has no document and removal by exact URL uses an encoded query', async () => {
+  const path = '/accounts/workspace1/webhooks/endpoints';
+  const delivery = { id: 'history1', event: 'webhook_test', kind: 'manual', delivered: true };
+  const m = mock([workspaceStep(), { response: ok(delivery), check(url, init) {
+    assert.equal(init.method, 'POST'); assert.equal(url.pathname, '/v1' + path + '/endpoint1/test');
+  } }, { response: ok([]), check(url, init) {
+    assert.equal(init.method, 'DELETE'); assert.equal(url.searchParams.get('url'), subscription.url);
+    assert.equal(init.body, undefined);
+  } }]);
+  const c = client(m);
+  const endpoints = await c.accountPath('/webhooks/endpoints');
+  const { data } = await c.envelope('POST', endpoints + '/endpoint1/test');
+  assert.deepEqual(data, delivery);
+  const input = { ...event, event: data.event, object: { id: 'endpoint1', url: subscription.url } };
+  const normalized = normalizeEvent(input, event.account_id);
+  assert.equal(normalized.document_id, undefined);
+  assert.ok(!JSON.stringify(normalized).includes(subscription.url));
+  await c.envelope('DELETE', endpoints, { query: { url: subscription.url } });
+  m.done();
 });

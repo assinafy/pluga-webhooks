@@ -146,7 +146,8 @@ test('webhook signature uses exact raw UTF-8 bytes, multiple v1 entries and a fi
   const key = Buffer.from('independent-test-key'); const timestamp = String(Math.floor(NOW / 1000)); const messageId = 'msg-test1.attempt';
   const digest = createHmac('sha256', key).update(`${messageId}.${timestamp}.${raw}`).digest('base64');
   const secret = `whsec_${key.toString('base64')}`;
-  const headers = new Headers({ 'webhook-id': messageId, 'webhook-timestamp': timestamp, 'webhook-signature': `v2,ignored v1,invalid v1,${digest}` });
+  const headers = new Headers({ 'webhook-id': messageId, 'webhook-timestamp': timestamp, 'webhook-signature': `v2,ignored v1,A v1,invalid v1,${digest}` });
+  await assert.rejects(verifyWebhookSignature(raw, headers, 'whsec_A', NOW), hasCode('INVALID_CREDENTIALS'));
   await verifyWebhookSignature(raw, headers, secret, NOW);
   await verifyWebhookSignature(raw, headers, secret, NOW + 300000);
   for (const [body, date, signingSecret] of [[raw + ' ', NOW, secret], [raw, NOW + 300001, secret], [raw, NOW - 300001, secret], [raw, NOW, `whsec_${Buffer.from('wrong-key').toString('base64')}`]]) {

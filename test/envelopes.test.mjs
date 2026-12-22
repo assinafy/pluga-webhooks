@@ -4,10 +4,10 @@ import { AssinafyClient } from '../dist/index.js';
 import { mock, ok, credentials, workspaceStep, hasCode } from './helpers.mjs';
 
 const path = '/accounts/workspace1/envelopes';
-const body = { name: 'Example envelope', message: null, max_total_credits: 0,
-  signers: [{ id: 'signer1', verification_method: 'Email', notification_methods: ['Email'], embedded: true }],
+const body = { name: 'Example envelope', message: null, max_total_credits: 0, allow_handoff: true, reminder: 'daily',
+  signers: [{ id: 'signer1', verification_method: 'Email', notification_methods: ['Email'], embedded: true, sign_as: 'Party' }],
   documents: [{ id: 'document1', method: 'virtual', signer_ids: ['signer1'], expires_at: null, copy_receiver_ids: [] }] };
-const envelope = { resource: 'envelope', id: 'envelope1', name: body.name, message: null,
+const envelope = { resource: 'envelope', id: 'envelope1', name: body.name, team_id: null, message: null,
   documents: [{ id: 'document1', position: 1, name: 'example.pdf', status: 'pending_signature', artifacts: {}, signers: [] }],
   counts: { pending_signature: 1 }, signing_urls: [{ signer_id: 'signer1', url: null, embedded: true }], created_at: '2026-11-24T12:00:00Z' };
 
@@ -42,6 +42,9 @@ test('envelope management preserves lists, partial updates, activities, reminder
     ['PATCH', path + '/envelope1', { message: null, document_ids: ['document1'], name: 'Updated' }, { ...envelope, name: 'Updated' }],
     ['POST', path + '/envelope1/documents', { id: 'document2', signer_ids: ['signer1'], max_total_credits: 0 }, envelope],
     ['GET', path + '/envelope1/activities', undefined, [{ id: 123, document_id: 'document1', document_name: 'example.pdf' }]],
+    ['PUT', path + '/envelope1/team', { team_id: 'team1' }, { ...envelope, team_id: 'team1' }],
+    ['POST', path + '/envelope1/signers/signer1/estimate-resend-cost', undefined,
+      { total: 0, breakdown: [], credit_balance: null, has_sufficient_credits: true }],
     ['PUT', path + '/envelope1/signers/signer1/resend', undefined, { is_sent: false, envelope_id: 'envelope1', signer_id: 'signer1' }],
     ['DELETE', path + '/envelope1/documents/document2', undefined, envelope],
     ['PUT', path + '/envelope1/cancel', undefined, [{ id: 'document1', status: 'rejected_by_user', cancelled: true }]],

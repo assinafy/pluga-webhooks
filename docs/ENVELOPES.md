@@ -28,6 +28,10 @@ Cada envelope consome uma unidade de documento, notificações e verificações 
 
 `embedded: true` aceita os métodos Email/Whatsapp publicados no request. Requer o recurso Embed e origens cadastradas. `signing_urls[].url` é null; emita uma sessão pelo endpoint do documento/assignment/signatário. O iframe lista os documentos do envelope ainda pendentes para esse signatário. Origens e emissão de sessões usam API key no backend, conforme [Embed](API.md#assinatura-incorporada). O kit não implementa a interface de assinatura.
 
+O `sign_as` de cada participante vale para todos os seus documentos, inclusive os adicionados depois. Leia as capacidades por documento. Em planos pagos, `allow_handoff: true` permite uma transferência por signatário verificado por Email ou Whatsapp. A opção `reminder` aceita `daily`, `weekly` ou `null`. O lembrete automático reúne os documentos ainda pendentes em um único e-mail por participante. A estimativa de reenvio informa `total` e `has_sufficient_credits`, sem garantir que o convite já possa ser reenviado.
+
+O envelope e seus documentos compartilham `team_id`. Para mudar de equipe, o remetente precisa pertencer à equipe de destino e ser o autor de todos os documentos que passaram pelo envelope. O proprietário pode mover qualquer envelope e usar `null` para retirar a equipe. Um envelope aceita até 60 documentos ao longo da vida, inclusive os retirados. Consulte também [agendamento](API.md#agendamento).
+
 ## Operações
 
 Todos os paths abaixo são relativos a `/v1`. IDs vêm das respostas autenticadas. Requisições GET, DELETE e PUT de cancelamento/reenvio não enviam body. Listas usam `client.list`; estimativas, alterações, cancelamento e reenvio usam `client.envelope`; downloads usam `client.binary`.
@@ -42,6 +46,8 @@ Todos os paths abaixo são relativos a `/v1`. IDs vêm das respostas autenticada
 | `add_envelope_document` | POST | `/accounts/{accountId}/envelopes/{envelopeId}/documents` | Adiciona documento pronto para signatários existentes; notifica os participantes e cobra somente certificados. |
 | `list_envelope_activities` | GET | `/accounts/{accountId}/envelopes/{envelopeId}/activities` | Histórico paginado, inclusive documentos retirados; sort id ou -id. |
 | `download_envelope` | GET | `/accounts/{accountId}/envelopes/{envelopeId}/download/{artifactName}` | ZIP na ordem dos documentos; somente artefatos disponíveis, 404 se nenhum. |
+| `estimate_envelope_reminder` | POST | `/accounts/{accountId}/envelopes/{envelopeId}/signers/{signerId}/estimate-resend-cost` | Estima o lembrete único sem enviá-lo. |
+| `set_envelope_team` | PUT | `/accounts/{accountId}/envelopes/{envelopeId}/team` | Move todos os documentos para a equipe indicada. |
 | `remind_envelope_signer` | PUT | `/accounts/{accountId}/envelopes/{envelopeId}/signers/{signerId}/resend` | Reenvia um convite para todo o envelope; pode cobrar e is_sent false indica falha. |
 | `remove_envelope_document` | DELETE | `/accounts/{accountId}/envelopes/{envelopeId}/documents/{documentId}` | Retira e cancela um documento aberto, notificando os envolvidos; 404 se já retirado. |
 | `cancel_envelope` | PUT | `/accounts/{accountId}/envelopes/{envelopeId}/cancel` | Cancela documentos elegíveis e notifica; preserva os fechados ou já assinados/em certificação. |
@@ -66,6 +72,8 @@ Request:
   "name": "Documentos de exemplo",
   "message": "Contrato e anexos de exemplo.",
   "max_total_credits": 1.5,
+  "allow_handoff": false,
+  "reminder": null,
   "signers": [
     {
       "id": "SIGNER_ID",
@@ -73,7 +81,8 @@ Request:
       "notification_methods": [
         "Email"
       ],
-      "embedded": false
+      "embedded": false,
+      "sign_as": "Party"
     }
   ],
   "documents": [
@@ -145,6 +154,8 @@ Request:
   "name": "Documentos de exemplo",
   "message": "Contrato e anexos de exemplo.",
   "max_total_credits": 1.5,
+  "allow_handoff": false,
+  "reminder": null,
   "signers": [
     {
       "id": "SIGNER_ID",
@@ -152,7 +163,8 @@ Request:
       "notification_methods": [
         "Email"
       ],
-      "embedded": false
+      "embedded": false,
+      "sign_as": "Party"
     }
   ],
   "documents": [
@@ -199,6 +211,7 @@ Resposta HTTP 200:
     "resource": "envelope",
     "id": "ENVELOPE_ID",
     "name": "Documentos de exemplo",
+    "team_id": null,
     "message": "Contrato e anexos de exemplo.",
     "documents": [
       {
@@ -255,6 +268,7 @@ Resposta HTTP 200:
     {
       "id": "ENVELOPE_ID",
       "name": "Documentos de exemplo",
+      "team_id": null,
       "message": "Contrato e anexos de exemplo.",
       "documents": [
         {
@@ -309,6 +323,7 @@ Resposta HTTP 200:
     "resource": "envelope",
     "id": "ENVELOPE_ID",
     "name": "Documentos de exemplo",
+    "team_id": null,
     "message": "Contrato e anexos de exemplo.",
     "documents": [
       {
@@ -373,6 +388,7 @@ Resposta HTTP 200:
     "resource": "envelope",
     "id": "ENVELOPE_ID",
     "name": "Nome atualizado",
+    "team_id": null,
     "message": null,
     "documents": [
       {
@@ -460,6 +476,7 @@ Resposta HTTP 200:
     "resource": "envelope",
     "id": "ENVELOPE_ID",
     "name": "Documentos de exemplo",
+    "team_id": null,
     "message": "Contrato e anexos de exemplo.",
     "documents": [
       {
@@ -559,6 +576,88 @@ Sem request body.
 
 Resposta HTTP 200: bytes ZIP (`application/zip`), sem JSON. `artifactName`: original, certificated, certificate-page, pades ou bundle.
 
+### estimate_envelope_reminder
+
+`POST /accounts/{accountId}/envelopes/{envelopeId}/signers/{signerId}/estimate-resend-cost`
+
+Sem corpo de requisição.
+
+Resposta HTTP 200
+
+```json
+{
+  "status": 200,
+  "message": "",
+  "data": {
+    "total": 0,
+    "breakdown": [],
+    "credit_balance": 10,
+    "has_sufficient_credits": true
+  }
+}
+```
+
+### set_envelope_team
+
+`PUT /accounts/{accountId}/envelopes/{envelopeId}/team`
+
+Corpo da requisição
+
+```json
+{
+  "team_id": "TEAM_ID"
+}
+```
+
+Resposta HTTP 200
+
+```json
+{
+  "status": 200,
+  "message": "",
+  "data": {
+    "resource": "envelope",
+    "id": "ENVELOPE_ID",
+    "name": "Documentos de exemplo",
+    "team_id": "TEAM_ID",
+    "message": "Contrato e anexos de exemplo.",
+    "documents": [
+      {
+        "id": "DOCUMENT_ID",
+        "position": 1,
+        "name": "contrato.pdf",
+        "status": "pending_signature",
+        "artifacts": {
+          "original": "https://api.assinafy.com.br/v1/documents/DOCUMENT_ID/download/original",
+          "thumbnail": "https://api.assinafy.com.br/v1/documents/DOCUMENT_ID/thumbnail"
+        },
+        "signers": [
+          {
+            "id": "SIGNER_ID",
+            "full_name": "Signatário de exemplo",
+            "email": "signer@example.com",
+            "whatsapp_phone_number": null,
+            "completed": false,
+            "signed_at": null
+          }
+        ]
+      }
+    ],
+    "counts": {
+      "pending_signature": 1
+    },
+    "signing_urls": [
+      {
+        "signer_id": "SIGNER_ID",
+        "url": "https://app.assinafy.com.br/sign/DOCUMENT_ID?email=signer%40example.com",
+        "embedded": false
+      }
+    ],
+    "created_at": "2026-11-24T12:00:00Z"
+  }
+}
+```
+
 ### remind_envelope_signer
 
 `PUT /accounts/{accountId}/envelopes/{envelopeId}/signers/{signerId}/resend`
@@ -595,6 +694,7 @@ Resposta HTTP 200:
     "resource": "envelope",
     "id": "ENVELOPE_ID",
     "name": "Documentos de exemplo",
+    "team_id": null,
     "message": "Contrato e anexos de exemplo.",
     "documents": [
       {

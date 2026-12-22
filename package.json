@@ -1,6 +1,6 @@
 {
   "name": "@assinafy/pluga-webhooks",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "private": true,
   "description": "Assinafy document workflows, OAuth2 and signed webhooks for Pluga",
   "type": "module",
@@ -25,6 +25,6 @@
     "contract": "node scripts/audit-contract.mjs"
   },
   "devDependencies": {
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   }
 }

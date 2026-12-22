@@ -1,6 +1,6 @@
 # Gestão de contratos (CLM)
 
-Os termos de um contrato pertencem a um documento existente. O documento continua usando o mesmo upload, envio e assinatura; cadastrar termos não cria um documento nem solicita assinatura. Escritas exigem um plano com gestão de contratos. Leituras continuam disponíveis quando esse recurso deixa de fazer parte do plano. OAuth usa `documents:read` para consultar e `documents:write` para gravar, além de `account:read` para a seleção de workspace do cliente.
+Os termos de um contrato pertencem a um documento existente. O documento continua usando o mesmo upload, envio e assinatura; cadastrar termos não cria um documento nem solicita assinatura. A gestão de contratos está incluída nos planos padrão, inclusive o gratuito. Escritas exigem que o recurso esteja ativo. Leituras continuam disponíveis quando esse recurso deixa de fazer parte do plano. OAuth usa `documents:read` para consultar e `documents:write` para gravar, com `account:read` para consultar os detalhes do workspace.
 
 ## Fluxo
 

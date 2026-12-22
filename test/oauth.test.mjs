@@ -70,8 +70,8 @@ test('a refresh without a usable rotated token cannot be mistaken for a reusable
     m.done();
   }
 });
-test('revocation accepts the documented empty HTTP 200 response', async () => {
-  const m = mock([{ response: response(metadata) }, { response: new Response(null), check(_, init) { assert.equal(init.body.get('token'), 'refresh-test'); } }]);
+for (const result of [ok([]), new Response(null)]) test(`revocation accepts HTTP 200 with ${result.body ? 'empty data' : 'no body'}`, async () => {
+  const m = mock([{ response: response(metadata) }, { response: result, check(_, init) { assert.equal(init.body.get('token'), 'refresh-test'); } }]);
   await revokeOAuthToken(app, 'refresh-test', m.runtime); m.done();
 });
 test('incomplete tokens and rejected clients are never marked safe for automatic replay', async () => {
@@ -82,7 +82,8 @@ test('incomplete tokens and rejected clients are never marked safe for automatic
   const m = mock([{ response: new Response('private-client-secret', { status: 401 }) }]);
   await assert.rejects(exchangeOAuthCode(session, callback(), undefined, m.runtime), e => e.code === 'OAUTH_ERROR' && e.httpStatus === 401 && !e.message.includes('private-client-secret')); m.done();
 });
-for (const [label, step] of [['timeout', { error: new Error('private-token') }], ['server error', { response: new Response('private-token', { status: 500 }) }], ['invalid JSON', { response: new Response('private-token') }]]) {
+for (const [label, step] of [['timeout', { error: new Error('private-token') }], ['HTTP timeout', { response: new Response('private-token', { status: 408 }) }],
+  ['server error', { response: new Response('private-token', { status: 500 }) }], ['invalid JSON', { response: new Response('private-token') }]]) {
   test(`OAuth ${label} does not replay a single-use grant`, async () => {
     const m = mock([step]);
     await assert.rejects(exchangeOAuthCode(session, callback(), undefined, m.runtime), error => {

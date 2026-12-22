@@ -78,6 +78,7 @@ test('rate-limit errors preserve delay but redact upstream bodies', async () => 
   }); m.done();
 });
 for (const [label, response, error] of [
+  ['HTTP timeout', new Response('private', { status: 408 }), undefined],
   ['network failure', undefined, new Error('test-secret')],
   ['server error', new Response('test-secret', { status: 500 }), undefined],
   ['invalid JSON', new Response('not json'), undefined],
@@ -117,7 +118,7 @@ test('artifact redirects require a trusted storage origin and strip API keys', a
   assert.ok((await new AssinafyClient(credentials, { ...trusted.runtime, trustedDownloadOrigins: ['https://storage.example'] }).binary('/documents/d1/download/original')).length > 5); trusted.done();
 });
 test('private storage origins and oversized responses are rejected', async () => {
-  for (const origin of ['http://storage.example', 'https://127.0.0.1', 'https://[::1]', 'https://localhost', 'https://storage.example/path'])
+  for (const origin of ['invalid', 'http://storage.example', 'https://127.0.0.1', 'https://[::1]', 'https://localhost', 'https://storage.example/path'])
     assert.throws(() => new AssinafyClient(credentials, { trustedDownloadOrigins: [origin] }), hasCode('INVALID_RUNTIME'));
   await assert.rejects(limitedBody(new Response('12345678901'), 10), hasCode('RESPONSE_TOO_LARGE'));
   await assert.rejects(limitedBody(new Response('test', { headers: { 'Content-Length': '9999' } }), 10), hasCode('RESPONSE_TOO_LARGE'));
@@ -132,6 +133,26 @@ test('ambiguous multipart and JSON bodies fail before any request is sent', asyn
 
 test('workspace creation is not exposed by the integration client', async () => {
   const m = mock([]);
-  await assert.rejects(new AssinafyClient(credentials, m.runtime).post('/accounts', { name: 'Example' }), hasCode('UNSUPPORTED_OPERATION'));
+  for (const path of ['/accounts', '/accounts/']) {
+    await assert.rejects(new AssinafyClient(credentials, m.runtime).post(path, { name: 'Example' }), hasCode('UNSUPPORTED_OPERATION'));
+  }
+  m.done();
+});
+
+test('the selected workspace cannot drift after a caller reads the account', async () => {
+  const m = mock([workspaceStep()]);
+  const c = new AssinafyClient(credentials, m.runtime);
+  const selected = await c.workspace();
+  Reflect.set(selected, 'id', 'other');
+  assert.equal(await c.accountPath('/documents'), '/accounts/workspace1/documents');
+  assert.equal((await c.workspace()).id, account.id);
+  m.done();
+});
+
+test('an email quota preserves the delay and does not replay an invitation', async () => {
+  const m = mock([{ response: new Response(JSON.stringify({ code: 'FreePlanEmailLimit', message: 'private' }),
+    { status: 429, headers: { 'Retry-After': '3600' } }) }]);
+  await assert.rejects(new AssinafyClient(credentials, m.runtime).post('/documents/document1/assignments', {}), error =>
+    error.httpStatus === 429 && error.retryAfterSeconds === 3600 && !error.safeToRetry && !error.outcomeUnknown && !error.message.includes('private'));
   m.done();
 });

@@ -46,7 +46,7 @@ Informe o contato necessário antes de solicitar assinatura; o cadastro aceita s
 - Preencha todos os campos do editor com valores não vazios; use `editor_fields: [{"field_id":"ID_DO_CAMPO","value":"VALOR"}]`. Remova esse campo se o modelo não tiver campos do editor.
 - A receita usa verificação e notificação por `Email`. `Whatsapp`, `DigitalCertificate` (A1/A3) e `IdDocumentFaceMatchBasic` (biometria) também são aceitos; canais, requisitos de CPF/CNPJ e revisão estão em [API.md](API.md#verificação-e-notificação).
 - Use `Idempotency-Key` persistente por documento na criação por modelo; `max_total_credits` limita a cobrança à última estimativa. `embedded` por signer aceita Email/Whatsapp; o backend emite a sessão de iframe conforme [API.md](API.md#assinatura-incorporada).
-- `name`, `message`, `expires_at` e `tags` são opcionais. Expiração exige ISO 8601 com fuso, pelo menos uma hora à frente.
+- `name`, `message`, `team_id`, `expires_at` e `tags` são opcionais. Use ISO 8601 ou segundos Unix, pelo menos uma hora à frente. A equipe do modelo prevalece. Cada papel Signer aceita `sign_as`.
 - **Esta chamada cria o documento e inicia o fluxo de assinatura em segundo plano.** A resposta inicial é uploaded/assignment null; acompanhe pending_signature/assignment_created ou failed/document_processing_failed. Use somente destinatários autorizados no teste.
 
 Os IDs ilustrativos em `recipes/requests.json` devem ser substituídos por IDs do workspace. O HTTP Request oferece um corpo JSON completo. A execução real com `signers`, `notification_methods` e `tags` foi aprovada em 2026-10-04, com documento assinado e certificado; veja `TESTING.md`.
@@ -57,7 +57,9 @@ Os IDs ilustrativos em `recipes/requests.json` devem ser substituídos por IDs d
 
 Leia antes `GET /documents/{documentId}`. Confirme `data.account_id`, ausência de uma solicitação existente e estado compatível. Use `method: "virtual"` e `signers: [{"id":"ID_DO_SIGNATARIO", "verification_method":"Email", "notification_methods":["Email"], "sign_as":"Witness"}]`; omita `sign_as` para assinatura comum. Depois do envio, GET `/documents/{documentId}/signer-capacities` confirma as capacidades efetivas na ordem do assignment.
 
-O modo `collect` exige campos posicionados em páginas e está validado no cliente de referência. O fluxo inicial usa `virtual`; use corpo JSON completo também para `collect`.
+O modo `collect` identifica os signatários pelos campos posicionados. Em duas capacidades, informe `sign_as` nos dois registros e em cada campo. Use `copy_receiver_ids` para cópias. Os campos `approvers`, `allow_handoff`, `reminder` e `require_scroll_to_end` controlam a aprovação, transferência, lembretes e rolagem. Consulte [regras e payloads](API.md#prazos-contatos-e-ordem-de-assinatura).
+
+Para [agendar](API.md#agendamento), preencha `send_at` em `schedule_assignment` ou `schedule_envelope`. Guarde `data.id` e consulte antes de reagendar. Em OAuth, inclua os [escopos das leituras e escritas](API.md#oauth2).
 
 ### Consultar documento / listas
 
@@ -100,6 +102,6 @@ HTTP 401: confira a chave; 403: permissões/workspace; 400/422: campos; 429: res
 
 - [Guia oficial Pluga Webhooks](https://pluga.zendesk.com/hc/pt-br/articles/360007678434-Pluga-Webhooks-Como-criar-automatiza%C3%A7%C3%B5es-com-ferramentas-n%C3%A3o-integradas-%C3%A0-Pluga)
 - [Documentação Assinafy](https://api.assinafy.com.br/v1/docs), seções Authentication, Webhooks e Webhook Payloads.
-- [Contrato OpenAPI Assinafy](https://api.assinafy.com.br/v1/docs/openapi.json), consultado em 2026-11-11.
+- [Contrato OpenAPI Assinafy](https://api.assinafy.com.br/v1/docs/openapi.json), consultado em 2026-12-22.
 
 - [HTTP Request: corpo e cabeçalhos JSON](https://pluga.co/ferramentas/http-request/integracao/), consultado em 2026-10-04. Recurso Premium; a conta de teste usa o período de experimentação.

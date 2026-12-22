@@ -14,9 +14,9 @@ Importe as funções e tipos de `dist/index.js` após `npm run build`. Os endpoi
 | `Resource` | `id` e todos os campos adicionais da API |
 | `ActionId` | `create_signer`, `get_document`, `create_document_from_template`, `request_signatures` |
 | `ListId` | `documents`, `signers`, `templates`, `fields`, `template_roles`, `editor_fields`, `document_pages` |
-| `Subscription` | `url`, `email`, `events`, `is_active`, `is_held?`, `held_since?`; URL/e-mail podem ser nulos na consulta legada |
+| `Subscription` | `url`, `email`, `events`, `is_active`, `is_held?`, `held_since?`, `updated_at?` nulo ou ISO 8601. URL/e-mail podem ser nulos na consulta legada |
 | `WebhookEndpointInput` | `url`, `email`, `events`; opcionais `name`, `is_active`, `signing_enabled` |
-| `WebhookEndpoint` | Configuração, `id`, `name` nulo ou texto, `created_at`, `updated_at`; `is_held?`, `held_since?`; `secret?` na criação ou ao habilitar assinatura |
+| `WebhookEndpoint` | Configuração, `resource?`, `id`, `name` nulo ou texto, `created_at`, `updated_at`; `is_held?`, `held_since?`; `secret?` na criação ou ao habilitar assinatura |
 | `OAuthApplication` | `clientId`, `clientSecret?`, `environment?` |
 | `OAuthSession` | Aplicação publicável, `redirectUri`, `state`, `codeVerifier`, `issuer`, `url`; o segredo não é copiado para a sessão criada |
 | `OAuthTokens` | `access_token`, `token_type: Bearer`, `expires_in`, `scope`, `refresh_token?`, `id_token?` |
@@ -64,7 +64,7 @@ O cliente suporta criação idempotente, estimativa, consultas, alterações, ad
 |---|---|---|
 | `create_signer` | `body: {full_name, email?, whatsapp_phone_number?, government_id?}` | POST `/accounts/ACCOUNT_ID/signers` → Signer; nome obrigatório; contatos podem ser adicionados antes do envio |
 | `get_document` | `document_id`, `expand?: ["envelope_id", "envelope"]`, body omitido ou `{}` | GET `/documents/DOCUMENT_ID` → Document; assignment incluído, verifica ID e workspace |
-| `create_document_from_template` | `template_id`, `body` abaixo, `idempotency_key?` | POST `/accounts/ACCOUNT_ID/templates/TEMPLATE_ID/documents` → Document; modelo ready, papéis completos, editor fields válidos e contatos acessíveis |
+| `create_document_from_template` | `template_id`, `body` abaixo, `idempotency_key?` | POST `/accounts/ACCOUNT_ID/templates/TEMPLATE_ID/documents` → Document; modelo `Ready`, papéis completos, editor fields válidos e contatos acessíveis |
 | `request_signatures` | `document_id`, `body` descrito abaixo | POST `/documents/DOCUMENT_ID/assignments` → Assignment; estado válido e nenhum assignment existente |
 
 `loadOptions(list, client, parentId?)` retorna `[{value: "ID", label: "Nome"}]`. Documentos, contatos, modelos e campos consultam a lista do workspace; campos incluem `include_standard=1`. `template_roles` e `editor_fields` exigem template ID e filtram os papéis/placements do modelo; `document_pages` exige document ID e usa o número de página retornado pela API.
@@ -82,9 +82,9 @@ Os mesmos valores são aceitos em `signers` de `request_signatures` (virtual/col
 | `DigitalCertificate` | `["Email"]` ou `["Whatsapp"]` | `method: "virtual"`, canal correspondente e CPF/CNPJ normalizado; recurso ICP-Brasil A1/A3; sozinho em seu passo |
 | `IdDocumentFaceMatchBasic` | `["Email"]` ou `["Whatsapp"]` | Canal correspondente e CPF normalizado; recurso ID Document + Face Match |
 
-Exatamente um canal por signatário. Sem os dois campos, usa Email. Só o canal infere a verificação correspondente; só a verificação infere o canal correspondente para Email/Whatsapp e Email para certificado/biometria. O cliente verifica a forma do contato; a API valida CPF/CNPJ, disponibilidade do recurso e créditos. Consulte POST `/documents/DOCUMENT_ID/assignments/estimate-cost` ou POST `/accounts/ACCOUNT_ID/templates/TEMPLATE_ID/documents/estimate-cost` antes de envios cobrados.
+Exatamente um canal por signatário. Sem os dois campos, usa Email. Só o canal infere a verificação correspondente; só a verificação infere o canal correspondente para Email/Whatsapp e Email para certificado/biometria. O cliente verifica a forma do contato e a API valida CPF/CNPJ, disponibilidade do recurso e créditos. Consulte POST `/documents/DOCUMENT_ID/assignments/estimate-cost` ou POST `/accounts/ACCOUNT_ID/templates/TEMPLATE_ID/documents/estimate-cost` antes de envios cobrados.
 
-Em `request_signatures`, `sign_as` é opcional e aceita `Sign`, `Approve`, `Acknowledge`, `Party`, `Witness`, `Intervening`, `Receipt`, `IssuerEndorserGuarantor`, `IssuerEndorserGuarantorSurety`, `Surety`, `PartySurety`, `JointDebtor`, `PartyJointDebtor`, `ContractingParty`, `ContractedParty`, `Landlord`, `Tenant`, `Buyer`, `Seller`, `AttorneyInFact`, `LegalRepresentative`, `Employer` ou `Employee`; `null` e omissão equivalem a `Sign`. A capacidade fica imutável no assignment e é lida por GET `/documents/DOCUMENT_ID/signer-capacities`, na mesma ordem dos signatários. Ela não aparece no retorno do assignment nem nos webhooks.
+Em assignments, modelos e envelopes, `sign_as` é opcional e aceita `Sign`, `Approve`, `Acknowledge`, `Party`, `Witness`, `Intervening`, `Receipt`, `IssuerEndorserGuarantor`, `IssuerEndorserGuarantorSurety`, `Surety`, `PartySurety`, `JointDebtor`, `PartyJointDebtor`, `ContractingParty`, `ContractedParty`, `Landlord`, `Tenant`, `Buyer`, `Seller`, `AttorneyInFact`, `LegalRepresentative`, `Employer` ou `Employee`; `null` e omissão equivalem a `Sign`. A capacidade fica imutável no assignment e é lida por GET `/documents/DOCUMENT_ID/signer-capacities`, na mesma ordem dos signatários. Ela não aparece no retorno do assignment nem nos webhooks.
 
 `DigitalCertificate` exige assignment `virtual`. Em `request_signatures`, use `method: "virtual"`. Em `create_document_from_template`, use um modelo sem campos posicionados para papéis Signer; esses campos fazem o modelo gerar um assignment `collect`. O SDK rejeita as duas combinações incompatíveis antes do envio com `DIGITAL_CERTIFICATE_REQUIRES_VIRTUAL`.
 
@@ -97,7 +97,9 @@ A estimativa usa `client.envelope('POST', path, { json: body })` e não envia co
 ```json
 {
   "method": "virtual",
-  "signers": [{ "verification_method": "Whatsapp", "notification_methods": ["Whatsapp"], "sign_as": "Witness" }]
+  "signers": [{ "id": "SIGNER_ID", "verification_method": "Whatsapp", "notification_methods": ["Whatsapp"], "sign_as": "Witness", "step": 1, "embedded": false }],
+  "approvers": [{ "id": "APPROVER_ID", "verification_method": "Email" }],
+  "allow_handoff": false
 }
 ```
 
@@ -105,7 +107,7 @@ Em collect, envie method collect e entries com as mesmas páginas, campos e sign
 
 ```json
 {
-  "signers": [{ "role_id": "ROLE_ID", "verification_method": "Whatsapp", "notification_methods": ["Whatsapp"] }]
+  "signers": [{ "role_id": "ROLE_ID", "verification_method": "Whatsapp", "notification_methods": ["Whatsapp"], "sign_as": "Party" }]
 }
 ```
 
@@ -141,9 +143,21 @@ const sent = await runAction('create_document_from_template', client, {
 });
 ```
 
+### Prazos, contatos e ordem de assinatura
+
+`expires_at` aceita segundos Unix como número ou texto, data ISO, ou data e hora com ou sem fuso. A API usa UTC na ausência do fuso e 23h59 UTC para uma data sem hora. O prazo deve estar entre uma hora no futuro e `2106-02-07T06:28:15Z`. Omissão, `null`, zero ou texto vazio deixam o documento sem prazo. Em assignments, `max_total_credits: null` remove o teto.
+
+`virtual` é o método padrão e exige signatários. Em `collect` os campos identificam os participantes. Pode-se omitir `signers` ou listar quem precisa de configuração específica. Cada pessoa listada precisa de um campo. Cada passo começa após o anterior. Ao definir `step`, numere todos os participantes a partir de 1, sem lacunas. Uma lista vazia de notificações pede inferência.
+
+Para assinar em duas capacidades, repita o ID exato duas vezes, com `sign_as` explícitos e diferentes. Repita os mesmos canais, verificação, passo e opção `embedded` nas duas entradas. Em `collect` indique a capacidade em cada campo dessa pessoa e posicione pelo menos um por capacidade. A pessoa recebe um convite, assina uma vez e aparece uma vez em `assignment.signers`. A consulta de capacidades devolve as duas linhas.
+
+`copy_receiver_ids` recebe IDs do workspace. Sem e-mail o contato não recebe cópia. A ação também aceita a chave anterior `copy_receivers` e a converte antes do POST. Use uma das duas. A resposta continua trazendo `copy_receivers`.
+
+Em planos pagos, `approvers` lista contatos distintos que aprovam antes do primeiro passo, por Email ou Whatsapp. Todos devem aprovar e uma recusa interrompe o processo. `allow_handoff` permite uma transferência por participante verificado por Email ou Whatsapp. `reminder` envia até cinco lembretes automáticos por e-mail, `daily` ou `weekly`, em dias úteis das 9h às 18h de São Paulo. Omissão ou `null` desativa os lembretes. A opção `require_scroll_to_end: true` exige que a página de assinatura informe que o participante chegou ao fim do documento.
+
 ### Assinatura incorporada
 
-`embedded: true` em um papel Signer ou signer de assignment permite assinatura em iframe com Email ou Whatsapp. A notificação normal continua sendo enviada; `signing_urls` retorna `{ "signer_id": "SIGNER_ID", "url": null, "embedded": true }`. Certificado e biometria não aceitam embedded. O plano precisa de Embed; consulte `client.get(await client.accountPath(''), { expand: 'signing_features' })`. O campo signing_features informa DigitalCertificate, VerificationIdDocumentFaceMatchBasic, WhatsappNotification e Embed como booleanos; a API ainda verifica plano e saldo no envio.
+`embedded: true` em um papel Signer ou signer de assignment permite assinatura em iframe com Email ou Whatsapp. A notificação normal continua sendo enviada; `signing_urls` retorna `{ "signer_id": "SIGNER_ID", "url": null, "embedded": true }`. Certificado e biometria não aceitam embedded. O plano precisa de Embed; consulte `client.get(await client.accountPath(''), { expand: 'signing_features' })`. O campo signing_features informa DigitalCertificate, VerificationIdDocumentFaceMatchBasic, WhatsappNotification, Embed e Teams como booleanos; a API ainda verifica plano e saldo no envio.
 
 Registre as origens do seu frontend com API key: POST `/accounts/ACCOUNT_ID/embed-origins` e PUT `.../embed-origins/ORIGIN_ID` usam o mesmo request completo:
 
@@ -224,7 +238,6 @@ Request completo da decisão:
   "data": {
     "id": "REVIEW_ID",
     "status": "Approved",
-    "provider": "AssinafyVerify",
     "verification_method": "IdDocumentFaceMatchBasic",
     "reason_codes": [
       {
@@ -275,11 +288,308 @@ Aprovar todas as revisões permite a certificação após as assinaturas. Reject
 
 `normalizeEvent` reconhece signer_identity_verified, signer_identity_verification_failed, signer_identity_review_required, signer_identity_review_approved e signer_identity_review_rejected como eventos de documento. O resultado reduzido contém document_id e não expõe evidências. Consulte o catálogo do ambiente antes de inscrever esses eventos.
 
+## Equipes, arquivos e campos
+
+Use GET `/accounts/ACCOUNT_ID/teams` para selecionar a equipe. O upload aceita `team_id` como campo do multipart junto de `file`. O limite do arquivo é 25 MB e 2.000 páginas. Na criação por modelo, envie `team_id` no JSON. A equipe do modelo prevalece e outro ID gera HTTP 400. Sem equipe, o documento fica visível ao workspace. Em `tags`, cada nome aceita até 64 caracteres depois de aparar e reduzir sequências de espaços.
+
+```json
+{
+  "status": 200,
+  "message": "",
+  "data": [
+    {
+      "id": "TEAM_ID",
+      "name": "Vendas",
+      "visibility": "team",
+      "member_ids": [
+        "USER_ID"
+      ],
+      "created_at": "2026-12-22T12:00:00Z",
+      "updated_at": "2026-12-22T12:00:00Z"
+    }
+  ]
+}
+```
+
+Para mover um recurso, use PUT em `/documents/DOCUMENT_ID/team`, `/accounts/ACCOUNT_ID/templates/TEMPLATE_ID/team` ou `/accounts/ACCOUNT_ID/envelopes/ENVELOPE_ID/team` com `{"team_id":"TEAM_ID"}`. Somente o proprietário pode retirar a equipe com `null`. O retorno traz, respectivamente, Document, Template ou DocumentEnvelope completos em `data`. Modelos exigem `templates:write` e documentos e envelopes exigem `documents:write`.
+
+GET `/accounts/ACCOUNT_ID/templates` aceita `search`, `tags` com IDs separados por vírgula, `status` como `Ready,Processing` e `sort` por `name` ou `updated_at`, com prefixo `-` para ordem decrescente. Use GET `/accounts/ACCOUNT_ID/signers/SIGNER_ID` para receber o objeto Signer. O signatário escolhe `language` entre `pt-BR` e `en`. Até essa escolha, o campo é nulo.
+
+GET `/accounts/ACCOUNT_ID/documents/search?expand=awaiting_certification` retorna a lista de documentos com o booleano `awaiting_certification`. Quando todos assinaram mas a certificação ainda não começou, ele vale `true` e o status continua `pending_signature`. PUT `/documents/DOCUMENT_ID/cancel` sem corpo retorna o documento cancelado. DELETE `/documents/DOCUMENT_ID?unassigned_only=true` sem corpo retorna `{"status":200,"message":"","data":[]}` ou HTTP 409 se houver assignment. Use o parâmetro para preservar documentos já enviados.
+
+POST `/accounts/ACCOUNT_ID/fields` cria uma definição. Um campo `choice` tem de 2 a 20 opções diferentes de até 100 caracteres Windows-1252, sem espaços nas extremidades, controles, sinais de menor ou maior, nem entidades HTML. `display` aceita `menu` ou `radio`. O assignment conserva as opções disponíveis na criação.
+
+```json
+{"name":"Plano","type":"choice","choices":["Mensal","Anual"],"display":"radio","regex":null,"is_required":true,"is_active":true}
+```
+
+```json
+{"status":200,"message":"","data":{"resource":"field_definition","id":"FIELD_ID","name":"Plano","type":"choice","choices":["Mensal","Anual"],"display":"radio","regex":null,"is_pre_defined":false,"is_active":true,"is_required":true,"is_standard":false,"is_read_only":false,"is_visible":true}}
+```
+
+## Agendamento
+
+Agende com `client.post` no documento ou no workspace para envelopes. Acrescente `send_at` ao corpo de criação, de uma hora a 90 dias no futuro, em segundos Unix ou ISO 8601. Defina o vencimento ao menos duas horas depois do envio. Substitua as datas dos exemplos. O agendamento exige plano pago ativo ou contrato. A API valida os dados ao agendar e confere o saldo ao enviar. Uma chamada cria um agendamento e não usa `Idempotency-Key`. Consulte pelo documento antes de repetir uma operação incerta.
+
+Para agendar ou alterar, peça `documents:write`. A lista exige `documents:read` e `documents:write`. GET `/accounts/ACCOUNT_ID/scheduled-sends?document_id=DOCUMENT_ID&page=1&per-page=50` devolve `data` como lista dos objetos abaixo sem `resource`. Acompanhe `pending`, `processing`, `sent`, `cancelled` e `failed`. `next_attempt_at` indica adiamento e `failure_reason` explica a falha.
+
+### schedule_assignment
+
+`POST /documents/{documentId}/scheduled-sends`
+
+Corpo da requisição
+
+```json
+{
+  "send_at": "2026-12-24T12:00:00Z",
+  "method": "virtual",
+  "signers": [
+    {
+      "id": "SIGNER_ID",
+      "verification_method": "Email",
+      "notification_methods": [
+        "Email"
+      ]
+    }
+  ],
+  "require_scroll_to_end": true,
+  "expires_at": null
+}
+```
+
+Resposta HTTP 200
+
+```json
+{
+  "status": 200,
+  "message": "",
+  "data": {
+    "resource": "scheduled_send",
+    "id": "SCHEDULED_SEND_ID",
+    "type": "assignment",
+    "document_ids": [
+      "DOCUMENT_ID"
+    ],
+    "status": "pending",
+    "send_at": "2026-12-24T12:00:00Z",
+    "next_attempt_at": null,
+    "assignment_id": null,
+    "envelope_id": null,
+    "failure_reason": null,
+    "created_at": "2026-12-22T12:00:00Z",
+    "processed_at": null
+  }
+}
+```
+
+### schedule_envelope
+
+`POST /accounts/{accountId}/scheduled-sends`
+
+Corpo da requisição
+
+```json
+{
+  "send_at": "2026-12-24T12:00:00Z",
+  "name": "Documentos de exemplo",
+  "signers": [
+    {
+      "id": "SIGNER_ID",
+      "sign_as": "Party"
+    }
+  ],
+  "documents": [
+    {
+      "id": "DOCUMENT_ID",
+      "method": "virtual",
+      "signer_ids": [
+        "SIGNER_ID"
+      ]
+    }
+  ]
+}
+```
+
+Resposta HTTP 200
+
+```json
+{
+  "status": 200,
+  "message": "",
+  "data": {
+    "resource": "scheduled_send",
+    "id": "SCHEDULED_SEND_ID",
+    "type": "envelope",
+    "document_ids": [
+      "DOCUMENT_ID"
+    ],
+    "status": "pending",
+    "send_at": "2026-12-24T12:00:00Z",
+    "next_attempt_at": null,
+    "assignment_id": null,
+    "envelope_id": null,
+    "failure_reason": null,
+    "created_at": "2026-12-22T12:00:00Z",
+    "processed_at": null
+  }
+}
+```
+
+Para um agendamento pendente, PUT sem corpo em `/accounts/ACCOUNT_ID/scheduled-sends/SCHEDULED_SEND_ID/cancel` cancela e `/accounts/ACCOUNT_ID/scheduled-sends/SCHEDULED_SEND_ID/send` antecipa o envio. Ambos devolvem o mesmo objeto com `processed_at` atualizado. O envio informa `assignment_id` ou `envelope_id`. As [receitas](../recipes/requests.json) trazem os resultados completos de cada transição.
+
+## Notificações e lembretes
+
+Use `client.get` para consultar os históricos com `documents:read`. Os eventos `signature_request_delivered` e `signature_request_opened` indicam entrega e abertura. Um leitor automático de e-mail também pode provocar a abertura. Esses sinais não comprovam assinatura. Os dados de contato e o conteúdo de mensagens são privados.
+
+### notification_history
+
+`GET /documents/{documentId}/notification-history`
+
+Sem corpo de requisição.
+
+Resposta HTTP 200
+
+```json
+{
+  "status": 200,
+  "message": "",
+  "data": [
+    {
+      "signer_id": "SIGNER_ID",
+      "notification_history": [
+        {
+          "event": "signature_request",
+          "status": "delivered",
+          "error_code": null,
+          "error_message": null,
+          "sent_at": "2026-12-22T12:00:00Z",
+          "failed_at": null,
+          "delivered_at": "2026-12-22T12:00:15Z",
+          "opened_at": null
+        }
+      ]
+    }
+  ]
+}
+```
+
+### whatsapp_notifications
+
+`GET /documents/{documentId}/assignments/{assignmentId}/whatsapp-notifications`
+
+Sem corpo de requisição.
+
+Resposta HTTP 200
+
+```json
+{
+  "status": 200,
+  "message": "",
+  "data": [
+    {
+      "sent_at": "2026-12-22T12:00:00Z",
+      "header": "Assinatura",
+      "body": "Convite de exemplo",
+      "buttons": [
+        {
+          "text": "Abrir documento"
+        }
+      ],
+      "phone_number": "+12025550123",
+      "signer_id": "SIGNER_ID"
+    }
+  ]
+}
+```
+
+Para reenvio ou prazo, use `client.envelope` com `documents:write`. Consulte a estimativa antes de reenviar. O valor `total` é o custo do lembrete. O serviço ainda verifica prazo e frequência. HTTP 200 pode trazer `is_sent: false`. PUT `/documents/DOCUMENT_ID/assignments/ASSIGNMENT_ID/reset-expiration` exige `{"expires_at":null}` para retirar o prazo ou um novo vencimento e devolve o Assignment completo de `request_signatures`.
+
+### estimate_reminder
+
+`POST /documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/estimate-resend-cost`
+
+Sem corpo de requisição.
+
+Resposta HTTP 200
+
+```json
+{
+  "status": 200,
+  "message": "",
+  "data": {
+    "total": 0,
+    "breakdown": [],
+    "credit_balance": 10,
+    "has_sufficient_credits": true
+  }
+}
+```
+
+### remind_signer
+
+`PUT /documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/resend`
+
+Sem corpo de requisição.
+
+Resposta HTTP 200
+
+```json
+{
+  "status": 200,
+  "message": "",
+  "data": {
+    "is_sent": true,
+    "document_id": "DOCUMENT_ID",
+    "signer_id": "SIGNER_ID"
+  }
+}
+```
+
+A política de alertas do workspace é independente dos convites dos signatários. GET `/accounts/ACCOUNT_ID/notification-policy` sem corpo mostra a configuração. O proprietário usa PUT no mesmo caminho com os campos que deseja alterar. A resposta das duas operações inclui todos os eventos.
+
+```json
+{
+  "owners_receive_all": false,
+  "events": {
+    "SignerSigned": true
+  }
+}
+```
+
+```json
+{
+  "status": 200,
+  "message": "",
+  "data": {
+    "editable": true,
+    "owners_receive_all": false,
+    "events": {
+      "DocumentCompleted": true,
+      "SignerDeclined": true,
+      "DocumentCancelled": true,
+      "DocumentAboutToExpire": true,
+      "DocumentExpired": true,
+      "DocumentExpirationReset": true,
+      "DocumentProcessingFailed": true,
+      "TemplateProcessingFailed": true,
+      "SignerWhatsappFailed": true,
+      "ContractRenewalNotice": true,
+      "ContractExpiring": true,
+      "ContractExpired": true,
+      "ContractRenewed": true,
+      "SignerViewed": true,
+      "SignerSigned": true,
+      "SignerIdentityReviewRequired": true
+    }
+  }
+}
+```
+
 ## Gestão de contratos
 
 `listContracts`, `getContract`, `getContractFamily`, `updateContract`, `renewContract` e `terminateContract`, com todos os tipos, filtros e payloads completos, estão em [CONTRACTS.md](CONTRACTS.md). As quatro ações de documentos continuam disponíveis em `runAction`.
 
-Templates aceitam `id` ou `email` por papel. Sem id, o e-mail reutiliza um contato do workspace; para um contato novo, envie name e, quando necessário, whatsapp_phone_number. Id prevalece se ambos forem enviados. Todos os papéis Signer e campos Editor são obrigatórios, CopyReceiver é opcional. Cada signer precisa de um campo em collect. A criação por modelo responde uploaded/assignment null e conclui o envio em segundo plano; acompanhe pending_signature ou failed.
+Templates aceitam `id` ou `email` por papel. Sem id, o e-mail pode reutilizar um contato do workspace, exceto quando o próprio signatário informou esse endereço na confirmação de dados. Use o ID para escolher o contato exato. Para um contato novo, envie name e, quando necessário, whatsapp_phone_number. Id prevalece se ambos forem enviados. Todos os papéis Signer e campos Editor são obrigatórios, CopyReceiver é opcional. Cada signer precisa de um campo em collect. A criação por modelo responde uploaded/assignment null e conclui o envio em segundo plano; acompanhe pending_signature ou failed.
 
 ## Webhooks
 
@@ -380,14 +690,31 @@ Use `client.list(await client.accountPath('/webhooks'), query)` para GET de toda
 
 Para reenviar uma entrega específica, use `client.envelope('POST', await client.accountPath('/webhooks/HISTORY_ID/retry'))`, sem body. Exige `webhooks:write` com OAuth. Retorna o mesmo modelo de item em data, com kind manual, inclusive se o endpoint estiver pausado. Sucesso libera a pausa. Essa chamada envia uma mensagem e pode disparar efeitos no destino; execute apenas de forma explícita. Nunca use `post` aqui, pois deployments legados podem retornar ID numérico.
 
+Use POST `/accounts/ACCOUNT_ID/webhooks/endpoints/ENDPOINT_ID/test` sem corpo para solicitar uma entrega `webhook_test` ao endpoint selecionado, mesmo pausado. A resposta usa o modelo de histórico com `kind: "manual"`. Esse evento não entra na inscrição. DELETE `/accounts/ACCOUNT_ID/webhooks/endpoints` aceita `url` exata na query, sem corpo, e retorna `{"status":200,"message":"","data":[]}`. Prefira o ID quando disponível para evitar registrar a URL privada.
+
 ## OAuth2
+
+Os escopos abaixo incluem as leituras que as ações fazem antes de gravar. A descoberta informa quais estão disponíveis.
+
+| Operação | Escopos do aplicativo |
+|---|---|
+| Criar contato | `documents:write` |
+| Consultar documentos, contatos, campos, histórico e catálogo | `documents:read` |
+| Upload, estimativas e envio de assignments ou envelopes | `documents:write` e `documents:read` para as consultas |
+| Criar por modelo | `templates:read`, `templates:write` e `documents:read` |
+| Ver workspace, inscrições e endpoints | `account:read` |
+| Configurar webhook com validação de catálogo | `webhooks:write`, `account:read` e `documents:read` |
+| Listar equipes e administrar equipes | `teams:read` para listar e `teams:write` para administrar |
+| Renovar a conexão | `offline_access` no consentimento inicial |
+
+GET `/accounts` aceita OAuth sem escopo adicional. A emissão de sessões Embed, a administração de origens, a política de notificações, a decisão de revisão de identidade e a leitura de segredo exigem API key neste cliente.
 
 | Função | Input | Request/response |
 |---|---|---|
 | `createOAuthAuthorization(application, runtime?)` | OAuthApplication + `redirectUri`, `scopes` | GET discovery do issuer; retorna OAuthSession com URL, state aleatório e PKCE S256 |
 | `exchangeOAuthCode(session, callbackUrl, clientSecret?, runtime?)` | Sessão guardada no servidor e URL completa do callback | POST form `/oauth/token` com grant authorization_code; retorna OAuthTokens |
 | `refreshOAuthToken(application, refreshToken, runtime?)` | Client emissor e token atual | Discovery + POST form `/oauth/token` com grant refresh_token; retorna novos tokens |
-| `revokeOAuthToken(application, token, runtime?)` | Client emissor e access/refresh token | Discovery + POST form `/oauth/revoke`; retorna void com HTTP 200, inclusive sem corpo |
+| `revokeOAuthToken(application, token, runtime?)` | Client emissor e access/refresh token | Discovery + POST form `/oauth/revoke`; retorna void com HTTP 200 |
 
 Discovery: produção `https://auth.assinafy.com.br/.well-known/oauth-authorization-server`; sandbox `https://auth-sandbox.assinafy.com.br/.well-known/oauth-authorization-server`. Os helpers verificam issuer e endpoints do ambiente antes de enviar tokens. Callback exige HTTPS, URI cadastrada, state e issuer corretos; query de aplicação é preservada. Não use parâmetros reservados de resposta OAuth na URI cadastrada.
 
@@ -416,7 +743,7 @@ Omita client_secret em clientes public. A troca usa `application/x-www-form-urle
 }
 ```
 
-`refresh_token` existe quando offline_access foi consentido; `id_token` depende de openid. O cliente não valida ID tokens OIDC. No refresh, envie grant_type=refresh_token, client_id, refresh_token e client_secret apenas para confidential. Na revogação, envie client_id, token e o segredo se aplicável. O helper recusa refresh sem um token novo e utilizável. Tokens rotacionam; serialize refresh por conexão, persista o novo token antes de uso e reconcilie timeouts. Não tente novamente com o token antigo.
+`refresh_token` existe quando `offline_access` foi consentido. Esse sinal não aparece no `scope` do access token. O `id_token` depende de openid. O cliente não valida ID tokens OIDC. No refresh, envie grant_type=refresh_token, client_id, refresh_token e client_secret apenas para confidential. Na revogação, envie client_id, token e o segredo se aplicável. O helper recusa refresh sem um token novo e utilizável. Tokens rotacionam; serialize refresh por conexão, persista o novo token antes de uso e reconcilie timeouts. Não tente novamente com o token antigo.
 
 Requests completos de refresh e revogação, com o mesmo Content-Type da troca de código:
 
@@ -433,7 +760,7 @@ client_secret=CLIENT_SECRET
 token=ACCESS_OR_REFRESH_TOKEN
 ```
 
-Refresh retorna o modelo OAuthTokens acima com os tokens atuais; revogação retorna HTTP 200, inclusive sem body, e o helper retorna void. Em clientes public, omita client_secret em ambos. Nunca registre esses bodies.
+Refresh retorna o modelo OAuthTokens acima com os tokens atuais; revogação retorna HTTP 200 com `{"status":200,"message":"","data":[]}`. O helper retorna void e também aceita corpo vazio. Em clientes public, omita client_secret em ambos. Nunca registre esses bodies.
 
 `createOAuthAuthorization` recebe `{ clientId, clientSecret?, environment?, redirectUri, scopes }`, consulta discovery e retorna uma sessão com estes campos (valores fictícios):
 
@@ -453,17 +780,19 @@ Guarde a sessão completa no servidor por tentativa, vinculada ao usuário; redi
 
 ## Erros
 
+HTTP 429 também pode indicar o limite diário de convites por e-mail. Respeite `retryAfterSeconds` quando disponível. A estimativa de créditos não garante que o envio esteja dentro da cota. Após HTTP 408 ou falha de transporte em uma escrita, consulte o recurso antes de decidir como prosseguir. Para um grant OAuth incerto, reconecte sem reapresentar o código ou o refresh token.
+
 `IntegrationError` estende Error. Campos: `code: string`, `httpStatus?: number`, `outcomeUnknown: boolean`, `safeToRetry: boolean`, `retryAfterSeconds?: number`. A mensagem é segura para logs resumidos; não inclui upstream bodies.
 
 Respostas de gravação incompatíveis com a configuração solicitada também têm `outcomeUnknown: true`, inclusive endpoints, inscrição legada, exclusão e rotação de segredo. Inspecione o resultado remoto antes de repetir, mesmo quando code é INVALID_RESPONSE.
 
-- `API_ERROR`: status HTTP, sem replay; leituras 429/5xx podem ser repetidas depois do intervalo.
+- `API_ERROR`: status HTTP, sem replay; leituras 408/429/5xx podem ser repetidas depois do intervalo.
 - `MUTATION_OUTCOME_UNKNOWN`: escrita com resposta incerta; confira o workspace antes de replay.
 - `OAUTH_OUTCOME_UNKNOWN`: troca possivelmente concluída; não reutilize code/refresh token automaticamente.
-- `INVALID_INPUT`, `INVALID_ID`, `INVALID_CREDENTIALS`, `INVALID_RUNTIME`, `UNSUPPORTED_OPERATION`: corrigir configuração/input; criação de workspace não faz parte deste cliente.
+- `INVALID_INPUT`, `INVALID_STEPS`, `INVALID_SIGNERS`, `INVALID_NOTIFICATION`, `INVALID_PHONE`, `INVALID_EXPIRATION`, `UNKNOWN_ACTION`, `UNKNOWN_LIST`, `INVALID_ID`, `INVALID_CREDENTIALS`, `INVALID_RUNTIME`, `UNSUPPORTED_OPERATION`: corrigir configuração/input; criação de workspace não faz parte deste cliente.
 - `WORKSPACE_ACCESS_DENIED`, `SIGNER_NOT_FOUND`, `INVALID_CONTACT`, `INVALID_GOVERNMENT_ID`: corrigir conexão ou contato.
-- `TEMPLATE_NOT_READY`, `INVALID_ROLE_MAPPING`, `INVALID_EDITOR_FIELDS`, `DOCUMENT_NOT_READY`, `ALREADY_SENT`, `INVALID_ENTRIES`, `INVALID_VERIFICATION`, `DIGITAL_CERTIFICATE_REQUIRES_VIRTUAL`: corrigir estado, método ou mapeamento.
-- `INVALID_RESPONSE`, `PAGINATION_LIMIT`, `PAGINATION_INCONSISTENT`, `RESPONSE_TOO_LARGE`, `REDIRECT_BLOCKED`, `INVALID_FILE_RESPONSE`, `TRANSPORT_ERROR`: revisar resposta/limites/transporte.
+- `TEMPLATE_NOT_FOUND`, `TEMPLATE_NOT_READY`, `INVALID_ROLE_MAPPING`, `INVALID_EDITOR_FIELDS`, `DOCUMENT_NOT_READY`, `ALREADY_SENT`, `INVALID_ENTRIES`, `INVALID_VERIFICATION`, `DIGITAL_CERTIFICATE_REQUIRES_VIRTUAL`: corrigir estado, método ou mapeamento.
+- `INVALID_RESPONSE`, `INVALID_CONTRACT`, `MISSING_CAPABILITY`, `PAGINATION_LIMIT`, `PAGINATION_INCONSISTENT`, `RESPONSE_TOO_LARGE`, `REDIRECT_BLOCKED`, `INVALID_FILE_RESPONSE`, `TRANSPORT_ERROR`: revisar resposta/limites/transporte.
 - `INVALID_WEBHOOK_SIGNATURE`, `INVALID_EVENT`, `UNKNOWN_EVENT`, `EXISTING_SUBSCRIPTION`: corrigir receptor/configuração.
 - `INVALID_OAUTH_CALLBACK`, `OAUTH_DENIED`, `OAUTH_ERROR`: interromper fluxo e reconectar/corrigir aplicação.
 
@@ -499,7 +828,8 @@ Response HTTP:
     "email": "signer@example.com",
     "whatsapp_phone_number": "+5548999990000",
     "government_id": "39053344705",
-    "has_accepted_terms": false
+    "has_accepted_terms": false,
+    "language": null
   }
 }
 ```
@@ -519,6 +849,7 @@ Response HTTP:
     "id": "DOCUMENT_ID",
     "account_id": "ACCOUNT_ID",
     "template_id": null,
+    "team_id": null,
     "name": "document.pdf",
     "status": "pending_signature",
     "artifacts": {
@@ -551,6 +882,7 @@ Response HTTP:
           "whatsapp_phone_number": "+5548999990000",
           "government_id": "39053344705",
           "has_accepted_terms": true,
+          "language": null,
           "verification_method": "Email",
           "notification_methods": [
             "Email"
@@ -579,7 +911,8 @@ Response HTTP:
           "email": "copy@example.com",
           "whatsapp_phone_number": "+5548999990000",
           "government_id": "39053344705",
-          "has_accepted_terms": true
+          "has_accepted_terms": true,
+          "language": null
         }
       ],
       "items": [
@@ -599,10 +932,11 @@ Response HTTP:
             "email": "signer@example.com",
             "whatsapp_phone_number": "+5548999990000",
             "government_id": "39053344705",
-            "has_accepted_terms": true
+            "has_accepted_terms": true,
+            "language": null
           },
           "field": {
-            "resource": "field",
+            "resource": "field_definition",
             "id": "FIELD_ID",
             "name": "Assinatura",
             "type": "signature",
@@ -637,6 +971,7 @@ Response HTTP:
             "whatsapp_phone_number": "+5548999990000",
             "government_id": "39053344705",
             "has_accepted_terms": true,
+            "language": null,
             "completed": false
           }
         ]
@@ -691,7 +1026,8 @@ Request JSON:
       "email": "signer@example.com",
       "name": "Signatário de exemplo",
       "whatsapp_phone_number": "+5548999990000",
-      "embedded": false
+      "embedded": false,
+      "sign_as": "Party"
     }
   ],
   "editor_fields": [
@@ -706,6 +1042,7 @@ Request JSON:
   "tags": [
     "EXAMPLE"
   ],
+  "team_id": null,
   "max_total_credits": 1.5
 }
 ```
@@ -721,6 +1058,7 @@ Response HTTP:
     "id": "DOCUMENT_ID",
     "account_id": "ACCOUNT_ID",
     "template_id": "TEMPLATE_ID",
+    "team_id": null,
     "name": "document.pdf",
     "status": "uploaded",
     "artifacts": {
@@ -783,17 +1121,27 @@ Request JSON:
             "fontFamily": "Arial",
             "fontSize": 22,
             "backgroundColor": "#D5EBFF"
-          }
+          },
+          "sign_as": "Witness"
         }
       ]
     }
   ],
   "message": "EXAMPLE",
   "expires_at": "2099-01-01T12:00:00Z",
-  "copy_receivers": [
+  "max_total_credits": 1.5,
+  "copy_receiver_ids": [
     "COPY_RECEIVER_ID"
   ],
-  "max_total_credits": 1.5
+  "approvers": [
+    {
+      "id": "APPROVER_ID",
+      "verification_method": "Email"
+    }
+  ],
+  "allow_handoff": false,
+  "reminder": "weekly",
+  "require_scroll_to_end": true
 }
 ```
 
@@ -819,6 +1167,7 @@ Response HTTP:
         "whatsapp_phone_number": "+5548999990000",
         "government_id": "39053344705",
         "has_accepted_terms": true,
+        "language": null,
         "verification_method": "Email",
         "notification_methods": [
           "Email"
@@ -847,7 +1196,8 @@ Response HTTP:
         "email": "copy@example.com",
         "whatsapp_phone_number": "+5548999990000",
         "government_id": "39053344705",
-        "has_accepted_terms": true
+        "has_accepted_terms": true,
+        "language": null
       }
     ],
     "items": [
@@ -867,10 +1217,11 @@ Response HTTP:
           "email": "signer@example.com",
           "whatsapp_phone_number": "+5548999990000",
           "government_id": "39053344705",
-          "has_accepted_terms": true
+          "has_accepted_terms": true,
+          "language": null
         },
         "field": {
-          "resource": "field",
+          "resource": "field_definition",
           "id": "FIELD_ID",
           "name": "Assinatura",
           "type": "signature",
@@ -905,6 +1256,7 @@ Response HTTP:
           "whatsapp_phone_number": "+5548999990000",
           "government_id": "39053344705",
           "has_accepted_terms": true,
+          "language": null,
           "completed": false
         }
       ]
@@ -1009,6 +1361,7 @@ X-Api-Key: <ASSINAFY_API_KEY>
       "primary_color": "aabbcc",
       "secondary_color": "112233",
       "notification_sender_type": "Account",
+      "require_mfa": false,
       "roles": [
         "owner"
       ],
@@ -1021,7 +1374,7 @@ X-Api-Key: <ASSINAFY_API_KEY>
 
 `post()` envia o JSON descrito pela ação; `upload()` envia o multipart descrito acima e retorna o Document exemplificado em `get_document`, sem assignment e has_contract no upload. `envelope()` admite as mesmas requisições, preservando os headers. `binary()` retorna bytes do PDF/ZIP escolhido, sem payload JSON; uma resposta JSON/HTML é rejeitada em vez de ser tratada como arquivo.
 
-GET `/accounts/ACCOUNT_ID` também pode retornar `limits: {"webhook_endpoints": 1}` (ou 3), ausente na lista de contas.
+GET `/accounts/ACCOUNT_ID` também pode retornar `limits: {"webhook_endpoints": 1}` (ou 3), ausente na lista de contas. Use `?expand=signing_features` para receber `"signing_features":{"DigitalCertificate":true,"VerificationIdDocumentFaceMatchBasic":true,"WhatsappNotification":true,"Embed":true,"Teams":true}` conforme o plano.
 
 As listas `documents` e `signers` retornam `data: [...]` contendo os modelos completos de `get_document` e `create_signer`. Query comum: `page=1&per-page=50`. Campos usam também `include_standard=1`.
 
@@ -1046,7 +1399,7 @@ Todas as variantes de `loadOptions()` retornam a mesma forma pública:
 ]
 ```
 
-Template completo do modelo de lista; `default_document_tags` é retornado somente na consulta individual do serviço, como `[{"id":"TAG_ID","name":"Exemplo"}]`:
+Template completo do modelo de lista; `default_document_tags` é retornado somente na consulta individual do serviço, como `[{"id":"TAG_ID","name":"Exemplo","color":null}]`:
 
 ```json
 {
@@ -1056,10 +1409,11 @@ Template completo do modelo de lista; `default_document_tags` é retornado somen
     {
       "resource": "template",
       "id": "TEMPLATE_ID",
+      "team_id": null,
       "name": "Modelo de exemplo",
       "document_name": "Contrato de exemplo",
       "message": "Confira antes de assinar.",
-      "status": "ready",
+      "status": "Ready",
       "pages": [
         {
           "id": "PAGE_ID",
@@ -1098,7 +1452,8 @@ Template completo do modelo de lista; `default_document_tags` é retornado somen
       "tags": [
         {
           "id": "TAG_ID",
-          "name": "Exemplo"
+          "name": "Exemplo",
+          "color": "ff8800"
         }
       ],
       "created_at": "2026-10-01T12:00:00Z",
@@ -1108,7 +1463,7 @@ Template completo do modelo de lista; `default_document_tags` é retornado somen
 }
 ```
 
-Field completo:
+Field de assinatura na lista
 
 ```json
 {
@@ -1116,7 +1471,6 @@ Field completo:
   "message": "",
   "data": [
     {
-      "resource": "field",
       "id": "FIELD_ID",
       "name": "Assinatura",
       "type": "signature",
