@@ -78,6 +78,13 @@ test('invalid contract inputs and filters are rejected before any HTTP request',
   await assert.rejects(getContract(c, '../other'), hasCode('INVALID_ID')); m.done();
 });
 
+test('nullable contract attributes and preconditions reach the service', async () => {
+  const body = { auto_renew: null, updated_at: null, end_date: '2027-10-31' };
+  const terms = { resource: 'document_contract', document_id: 'document1', updated_at: '2026-12-29T12:00:00Z' };
+  const m = mock([workspaceStep(), { response: ok(terms), check(_, init) { assert.deepEqual(JSON.parse(init.body), body); } }]);
+  assert.deepEqual(await updateContract(client(m), 'document1', body), terms); m.done();
+});
+
 test('conflicts and plan limits are surfaced; uncertain CLM writes are never retried', async () => {
   for (const status of [400, 403, 409, 429, 500]) {
     const m = mock([workspaceStep(), { response: new Response('private contract details', { status }) }]);

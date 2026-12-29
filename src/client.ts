@@ -14,6 +14,7 @@ const HINTS: Record<number, string> = {
   409: 'The request conflicts with an existing resource.', 422: 'Assinafy rejected the field values.',
   429: 'The rate limit was reached. Wait before retrying.',
 };
+const IDEMPOTENT_PATH = /^(?:\/accounts\/[^/]+\/(?:signers|documents|fields|tags|teams|envelopes|templates\/[^/]+\/documents)|\/documents\/[^/]+\/assignments)$/;
 
 export class AssinafyClient {
   readonly baseUrl: string;
@@ -89,8 +90,8 @@ export class AssinafyClient {
       'UNSUPPORTED_OPERATION', 'Workspace creation is not supported by this integration client.');
     if (options.idempotencyKey !== undefined) {
       checkIdempotencyKey(options.idempotencyKey);
-      invariant(method === 'POST' && /^\/accounts\/[^/]+\/(?:templates\/[^/]+\/documents|envelopes)$/.test(path),
-        'INVALID_INPUT', 'Idempotency keys are supported only for template document or envelope creation.');
+      invariant(method === 'POST' && IDEMPOTENT_PATH.test(path),
+        'INVALID_INPUT', 'This operation does not support idempotency keys.');
     }
     const response = await this.#send(this.#url(path, options.query), method, options);
     if (response.status >= 300 && response.status < 400) {
@@ -118,8 +119,8 @@ export class AssinafyClient {
   async post<T>(path: string, json: unknown, idempotencyKey?: string): Promise<T> {
     return this.#created<T>(path, { json, ...(idempotencyKey === undefined ? {} : { idempotencyKey }) });
   }
-  async upload<T>(path: string, form: FormData): Promise<T> {
-    return this.#created<T>(path, { form });
+  async upload<T>(path: string, form: FormData, idempotencyKey?: string): Promise<T> {
+    return this.#created<T>(path, { form, ...(idempotencyKey === undefined ? {} : { idempotencyKey }) });
   }
   async #created<T>(path: string, options: RequestOptions): Promise<T> {
     const { data } = await this.envelope<T>('POST', path, options);

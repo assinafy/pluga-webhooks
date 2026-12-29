@@ -29,7 +29,7 @@ test('envelope creation preserves every field and explicit replay reuses its key
 test('envelope keys never reach estimates, document additions, updates or unrelated resources', async () => {
   const m = mock([]); const c = new AssinafyClient(credentials, m.runtime);
   for (const [method, target] of [['GET', path], ['PATCH', path + '/envelope1'], ['POST', path + '/estimate-cost'],
-    ['POST', path + '/envelope1/documents'], ['POST', '/accounts/workspace1/signers']]) {
+    ['POST', path + '/envelope1/documents'], ['POST', '/accounts/workspace1/scheduled-sends']]) {
     await assert.rejects(c.envelope(method, target, { json: body, idempotencyKey: 'key' }), hasCode('INVALID_INPUT'));
   }
   m.done();

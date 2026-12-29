@@ -28,9 +28,11 @@ Cada envelope consome uma unidade de documento, notificações e verificações 
 
 `embedded: true` aceita os métodos Email/Whatsapp publicados no request. Requer o recurso Embed e origens cadastradas. `signing_urls[].url` é null; emita uma sessão pelo endpoint do documento/assignment/signatário. O iframe lista os documentos do envelope ainda pendentes para esse signatário. Origens e emissão de sessões usam API key no backend, conforme [Embed](API.md#assinatura-incorporada). O kit não implementa a interface de assinatura.
 
-O `sign_as` de cada participante vale para todos os seus documentos, inclusive os adicionados depois. Leia as capacidades por documento. Em planos pagos, `allow_handoff: true` permite uma transferência por signatário verificado por Email ou Whatsapp. A opção `reminder` aceita `daily`, `weekly` ou `null`. O lembrete automático reúne os documentos ainda pendentes em um único e-mail por participante. A estimativa de reenvio informa `total` e `has_sufficient_credits`, sem garantir que o convite já possa ser reenviado.
+O `sign_as` de cada participante vale para todos os seus documentos, inclusive os adicionados depois. Leia as capacidades por documento. Em planos pagos, `allow_handoff: true` permite que um signatário verificado por Email ou Whatsapp transfira os documentos restantes, cada documento uma vez. A opção `reminder` aceita `daily`, `weekly` ou `null`. O lembrete automático reúne os documentos ainda pendentes em um único e-mail por participante. A estimativa de reenvio informa `total` e `has_sufficient_credits`, sem garantir que o convite já possa ser reenviado.
 
-O envelope e seus documentos compartilham `team_id`. Para mudar de equipe, o remetente precisa pertencer à equipe de destino e ser o autor de todos os documentos que passaram pelo envelope. O proprietário pode mover qualquer envelope e usar `null` para retirar a equipe. Um envelope aceita até 60 documentos ao longo da vida, inclusive os retirados. Consulte também [agendamento](API.md#agendamento).
+`require_signature_image`, `hide_signers` e `hide_signer_count` seguem as [regras do assignment](API.md#prazos-contatos-e-ordem-de-assinatura) em todos os documentos, inclusive os adicionados depois. Os campos de `entries` também aceitam `field_name` e `field_required`. A [substituição de signatário](API.md#substituição-de-signatário) abrange todos os documentos que ele ainda precisa assinar.
+
+O envelope e seus documentos compartilham `team_id`, por isso agrupe apenas documentos da mesma equipe ou todos sem equipe. Para mudar de equipe, o remetente precisa pertencer à equipe de destino e ser o autor de todos os documentos que passaram pelo envelope. O proprietário pode mover qualquer envelope e usar `null` para retirar a equipe. Um envelope aceita até 60 documentos ao longo da vida, inclusive os retirados. Consulte também [agendamento](API.md#agendamento).
 
 ## Operações
 
@@ -115,7 +117,10 @@ Request:
         "COPY_RECEIVER_ID"
       ]
     }
-  ]
+  ],
+  "require_signature_image": false,
+  "hide_signers": false,
+  "hide_signer_count": false
 }
 ```
 
@@ -197,7 +202,10 @@ Request:
         "COPY_RECEIVER_ID"
       ]
     }
-  ]
+  ],
+  "require_signature_image": false,
+  "hide_signers": false,
+  "hide_signer_count": false
 }
 ```
 

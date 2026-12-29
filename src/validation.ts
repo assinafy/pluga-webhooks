@@ -23,10 +23,12 @@ export interface Schema {
   minimum?: number;
   maximum?: number;
   exclusiveMinimum?: number | boolean;
+  minLength?: number;
   maxLength?: number;
   maxItems?: number;
   maxProperties?: number;
   additionalProperties?: boolean | Schema;
+  oneOf?: readonly Schema[];
 }
 /** Validate request contracts, including OpenAPI 3.1 bounds; reject unknown fields. */
 export function validate(value: unknown, schema: Schema, schemas: Record<string, Schema>, path = 'input'): void {
@@ -36,6 +38,9 @@ export function validate(value: unknown, schema: Schema, schemas: Record<string,
     return validate(value, resolved, schemas, path);
   }
   const fail = (condition: unknown, reason: string) => invariant(condition, 'INVALID_INPUT', `${path}: ${reason}`);
+  if (schema.oneOf) fail(schema.oneOf.some(option => {
+    try { validate(value, option, schemas, path); return true; } catch { return false; }
+  }), 'unsupported value.');
   if (schema.enum) fail(schema.enum.includes(value), 'unsupported selection.');
   if (Array.isArray(schema.type)) {
     if (value === null && schema.type.includes('null')) return;
@@ -61,6 +66,7 @@ export function validate(value: unknown, schema: Schema, schemas: Record<string,
   } else if (schema.type === 'string') {
     invariant(typeof value === 'string', 'INVALID_INPUT', `${path}: expected text.`);
     fail(!/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value), 'control characters are not allowed.');
+    if (schema.minLength !== undefined) fail(value.length >= schema.minLength, 'text is too short.');
     if (schema.maxLength !== undefined) fail([...value].length <= schema.maxLength, 'text is too long.');
     if (schema.format === 'email') fail(EMAIL_PATTERN.test(value), 'invalid email address.');
     if (schema.format === 'date') fail(/^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) &&
@@ -74,4 +80,5 @@ export function validate(value: unknown, schema: Schema, schemas: Record<string,
     if (schema.maximum !== undefined) fail(value <= schema.maximum, 'number is out of range.');
     if (typeof schema.exclusiveMinimum === 'number') fail(value > schema.exclusiveMinimum, 'number is out of range.');
   } else if (schema.type === 'boolean') fail(typeof value === 'boolean', 'expected a boolean.');
+  else if (schema.type === 'null') fail(value === null, 'expected null.');
 }

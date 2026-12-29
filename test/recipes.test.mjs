@@ -40,7 +40,8 @@ test('documented full action request examples conform to the request schemas', a
     const section = reference.split(`### ${name}\n`)[1].split('\n### ')[0];
     const body = JSON.parse(section.match(/```json\n([\s\S]*?)\n```/)[1]);
     validate(body, action.input, contract.schemas);
-    assert.deepEqual(Object.keys(body).sort(), Object.keys(action.input.properties).sort(), name);
+    // signer_ids replaces signers, so one request cannot show both.
+    assert.deepEqual(Object.keys(body).sort(), Object.keys(action.input.properties).filter(key => key !== 'signer_ids').sort(), name);
     if (body.signers) assert.deepEqual(Object.keys(body.signers[0]).sort(), Object.keys(action.input.properties.signers.items.properties).sort(), name);
     if (body.signers) assert.ok(body.signers.every(row => row.id === 'SIGNER_ID'));
     if (body.entries) assert.ok(body.entries.every(entry => entry.fields.every(field => field.signer_id === 'SIGNER_ID')));
@@ -117,7 +118,8 @@ test('action recipes preserve complete documented response models and state-depe
       name === 'get_document' ? ['awaiting_certification'] : [];
     assert.deepEqual(Object.keys(model).sort(), Object.keys(schema.properties).filter(key => !omitted.includes(key)).sort(), name);
     for (const recipe of worksheet.requests.filter(row => row.path === action.path && row.method === action.method)) {
-      assert.deepEqual(Object.keys(recipe.response_model.data).sort(), Object.keys(model).sort(), recipe.id);
+      const hidden = ['hide_signers', 'hide_signer_count'].filter(key => !recipe.body?.[key]);
+      assert.deepEqual(Object.keys(recipe.response_model.data).sort(), Object.keys(model).filter(key => !hidden.includes(key)).sort(), recipe.id);
       if (name === 'create_document_from_template') {
         assert.equal(recipe.response_model.data.assignment, null);
         assert.equal(recipe.response_model.data.status, 'uploaded');
@@ -157,6 +159,13 @@ test('each recipe declares the service scopes and uses a pinned operation, body 
       validate({ max_total_credits }, schema.allOf[1], contract.schemas);
     } else validate(recipe.body, schema, contract.schemas, recipe.id);
   }
+});
+
+test('signer replacement recipes show the complete preview and an empty result', () => {
+  const [preview, replace] = ['signer_replacement_preview', 'replace_signer'].map(id => worksheet.requests.find(row => row.id === id));
+  assert.deepEqual(Object.keys(preview.response_model.data).sort(), Object.keys(contract.schemas.SignerReplacementPreview.properties).sort());
+  assert.deepEqual(replace.body.document_ids, preview.response_model.data.documents.map(row => row.id));
+  assert.deepEqual(replace.response_model.data, []);
 });
 
 test('scheduling, notification and Embed recipes preserve complete result shapes', () => {

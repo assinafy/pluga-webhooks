@@ -93,8 +93,6 @@ export function normalizeEvent(input: unknown, accountId: string, webhookId?: st
 export interface WebhookEndpoint extends Subscription {
   resource?: 'activity_event_subscription';
   id: string;
-  url: string;
-  email: string;
   name: string | null;
   signing_enabled: boolean;
   created_at: string;
@@ -112,7 +110,7 @@ export interface WebhookEndpointInput {
 }
 function endpoint(value: unknown, outcomeUnknown = false): WebhookEndpoint {
   invariant(record(value) && typeof value.id === 'string' && ID_PATTERN.test(value.id) &&
-    typeof value.url === 'string' && typeof value.email === 'string' && (value.name === null || typeof value.name === 'string') &&
+    (value.url === null || typeof value.url === 'string') && (value.email === null || typeof value.email === 'string') && (value.name === null || typeof value.name === 'string') &&
     Array.isArray(value.events) && value.events.every(event => typeof event === 'string') &&
     typeof value.is_active === 'boolean' && typeof value.signing_enabled === 'boolean' &&
     typeof value.created_at === 'string' && typeof value.updated_at === 'string' &&

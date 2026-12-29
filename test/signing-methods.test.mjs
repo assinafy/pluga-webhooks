@@ -119,7 +119,7 @@ for (const row of [{}, { email: 'invalid', name: 'Example' }, { email: 'new@exam
   });
 }
 
-for (const editor_fields of [undefined, [], [{ field_id: 'price', value: '' }]]) {
+for (const editor_fields of [undefined, [], [{ field_id: 'price', value: ' ' }]]) {
   test('every editor placement requires a supplied non-empty value', async () => {
     const m = mock([workspaceStep(), { response: ok([template]) }]);
     await assert.rejects(runAction('create_document_from_template', new AssinafyClient(credentials, m.runtime),
@@ -239,3 +239,70 @@ test('template filing and normalized tag length are checked before writing', asy
     m.done();
   }
 });
+
+test('signer IDs alone send a virtual request without changing the payload', async () => {
+  await sentAssignment({ signer_ids: [signer.id, 'second'] });
+  await sentAssignment({ signers: [], signer_ids: [signer.id] });
+  const m = mock([]);
+  for (const body of [{ signer_ids: [] }, { signer_ids: [signer.id, signer.id] }, { signers: [{ id: signer.id }], signer_ids: ['second'] },
+    { method: 'collect', signer_ids: [signer.id], entries }, { signer_ids: [signer.id], approvers: [{ id: 'second' }] },
+    { method: 'collect', entries, approvers: [{ id: 'second' }] }]) {
+    await assert.rejects(runAction('request_signatures', new AssinafyClient(credentials, m.runtime), { document_id: document.id, body }), hasCode('INVALID_SIGNERS'));
+  }
+  m.done();
+});
+
+test('hidden signers, signature images and field overrides reach the assignment', async () => {
+  await sentAssignment({ signers: [{ id: signer.id }], hide_signers: true, hide_signer_count: true, require_signature_image: true });
+  const fields = [{ ...entries[0].fields[0], field_name: 'Cargo', field_required: false }];
+  await sentAssignment({ method: 'collect', entries: [{ page_id: 'page1', fields }], hide_signers: null, hide_signer_count: false });
+});
+
+for (const flow of ['template', 'virtual']) test(`${flow}: hidden signers refuse certificates and a hidden count alone`, async () => {
+  for (const [extra, verification_method, code] of [[{ hide_signer_count: true }, 'Email', 'INVALID_INPUT'], [{ hide_signers: true }, 'DigitalCertificate', 'INVALID_VERIFICATION']]) {
+    const m = mock(flow === 'template' ? [workspaceStep(), { response: ok([{ ...template, pages: [] }]) }] : []);
+    const signers = [{ id: signer.id, verification_method, ...(flow === 'template' ? { role_id: 'customer' } : {}) }];
+    await assert.rejects(runAction(flow === 'template' ? 'create_document_from_template' : 'request_signatures', new AssinafyClient(credentials, m.runtime),
+      { ...(flow === 'template' ? { template_id: template.id } : { document_id: document.id }), body: { signers, ...extra } }), hasCode(code));
+    m.done();
+  }
+});
+
+test('several contacts can sign one template role while a copy role takes one contact', async () => {
+  const selected = { ...template, pages: [], roles: [...template.roles, { id: 'copy', assignment_type: 'CopyReceiver' }] };
+  const signers = [{ id: signer.id, role_id: 'customer' }, { id: 'second', role_id: 'customer' }];
+  const m = mock([workspaceStep(), { response: ok([selected]) }, { response: ok([contact, { ...contact, id: 'second' }]) },
+    { response: ok({ id: 'created1' }), check(_, init) { assert.deepEqual(JSON.parse(init.body), { signers }); } }]);
+  await runAction('create_document_from_template', new AssinafyClient(credentials, m.runtime), { template_id: template.id, body: { signers } }); m.done();
+  const copies = mock([workspaceStep(), { response: ok([selected]) }]);
+  await assert.rejects(runAction('create_document_from_template', new AssinafyClient(credentials, copies.runtime), { template_id: template.id,
+    body: { signers: [signers[0], { id: 'second', role_id: 'copy' }, { id: 'third', role_id: 'copy' }] } }), hasCode('INVALID_ROLE_MAPPING')); copies.done();
+});
+
+test('editor values accept text, numbers and true', async () => {
+  const send = async (value, reads) => {
+    const m = mock(reads ? [workspaceStep(), { response: ok([template]) }, { response: ok([contact]) }, { response: ok({ id: 'created1' }) }] : []);
+    const call = runAction('create_document_from_template', new AssinafyClient(credentials, m.runtime), { template_id: template.id,
+      body: { signers: [{ id: signer.id, role_id: 'customer' }], editor_fields: [{ field_id: 'price', value }] } });
+    if (reads) await call; else await assert.rejects(call, hasCode('INVALID_INPUT'));
+    m.done();
+  };
+  for (const value of ['20', 0, 12.5, true]) await send(value, true);
+  for (const value of ['', false, null, [], {}, NaN]) await send(value, false);
+});
+
+test('an inline contact always carries its name and the number its WhatsApp channel needs', async () => {
+  for (const row of [{}, { name: 'Example', notification_methods: ['Whatsapp'] }]) {
+    const m = mock([workspaceStep(), { response: ok([{ ...template, pages: [] }]) }, { response: ok([contact]) }]);
+    await assert.rejects(runAction('create_document_from_template', new AssinafyClient(credentials, m.runtime),
+      { template_id: template.id, body: { signers: [{ ...row, email: contact.email, role_id: 'customer' }] } }), hasCode('INVALID_CONTACT')); m.done();
+  }
+});
+
+for (const event of ['document_approved', 'approval_rejected', 'signer_handoff', 'signer_replaced']) {
+  test(`${event} identifies its document without forwarding participant names`, () => {
+    const normalized = normalizeEvent({ id: 10001, account_id: 'workspace1', event, created_at: 1791028800,
+      object: { type: 'Document', id: document.id, status: 'pending_signature' }, payload: { signer_full_name: 'Private Name', reason: 'Private reason' } }, 'workspace1');
+    assert.equal(normalized.document_id, document.id); assert.equal(JSON.stringify(normalized).includes('Private'), false);
+  });
+}

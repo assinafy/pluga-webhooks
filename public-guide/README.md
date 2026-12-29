@@ -43,7 +43,7 @@ Insira a chave somente nos headers da conexão/requisição. Não use a chave na
 
 *Tela real da conexão usada no teste. A captura mostra uma ação Webhooks simples; para ações com listas de signatários, use HTTP Request no modo JSON conforme o passo 5.*
 
-O evento `document_ready` informa que o documento foi certificado, após assinaturas e revisões de identidade necessárias. Para acompanhar cada assinatura individual, use `signer_signed_document` em um fluxo separado. O catálogo também oferece `document_expiring`, `document_expired`, `signature_reminder_sent`, `signature_request_delivered`, `signature_request_opened` e `signature_request_delivery_failed`; confirme o documento por GET e não encaminhe contatos do payload a destinos que não precisem deles.
+O evento `document_ready` informa que o documento foi certificado, após assinaturas e revisões de identidade necessárias. Para acompanhar cada assinatura individual, use `signer_signed_document` em um fluxo separado. O catálogo também oferece `document_expiring`, `document_expired`, `signature_reminder_sent`, `signature_request_delivered`, `signature_request_opened`, `signature_request_delivery_failed`, `document_approved`, `approval_rejected`, `signer_handoff` e `signer_replaced`; confirme o documento por GET e não encaminhe contatos do payload a destinos que não precisem deles.
 
 ## 3. Configure o webhook na Assinafy
 
@@ -150,7 +150,7 @@ Substitua o e-mail por um destinatário autorizado. Guarde o `data.id` retornado
 
 ### Criar e enviar documento de um modelo
 
-Consulte `GET /accounts/ACCOUNT_ID/templates`, escolha um modelo pronto e identifique seus papéis de assinatura. Cada papel Signer deve receber um signatário; CopyReceiver é opcional. A API também aceita email/name em vez de id, reutilizando ou criando o contato pelo e-mail.
+Consulte `GET /accounts/ACCOUNT_ID/templates`, escolha um modelo pronto e identifique seus papéis de assinatura. Cada papel Signer deve receber ao menos um signatário; CopyReceiver é opcional. A API também aceita email/name em vez de id, com whatsapp_phone_number no canal Whatsapp, reutilizando ou criando o contato pelo e-mail.
 
 ```text
 POST https://api.assinafy.com.br/v1/accounts/ACCOUNT_ID/templates/TEMPLATE_ID/documents
@@ -208,7 +208,7 @@ As duas chamadas de envio aceitam os mesmos métodos em `signers`. Use exatament
 | `DigitalCertificate` | `["Email"]` ou `["Whatsapp"]` | Assignment `virtual`, CPF/CNPJ, certificado ICP-Brasil A1/A3 e recurso do plano; um signatário por passo |
 | `IdDocumentFaceMatchBasic` | `["Email"]` ou `["Whatsapp"]` | CPF, recurso ID Document + Face Match; captura consentida pelo signatário |
 
-Em assignments, modelos e envelopes, `sign_as` pode registrar a capacidade do signatário, como `Witness`, `Party`, `Buyer` ou `Seller`; omissão e null equivalem a `Sign`. Consulte GET `/documents/DOCUMENT_ID/signer-capacities` para ler os valores efetivos na ordem do assignment. A capacidade não aparece no retorno de criação nem no webhook.
+Em assignments, modelos e envelopes, `sign_as` pode registrar a capacidade do signatário, como `Witness`, `Party`, `Buyer` ou `Seller`; omissão e null equivalem a `Sign`. Consulte GET `/documents/DOCUMENT_ID/signer-capacities` para ler os valores efetivos na ordem do assignment. A capacidade não aparece no retorno de criação; entre os webhooks, somente `signer_handoff` e `signer_replaced` a informam.
 
 Biometria usa foto do documento, foto com o documento e prova de vida na interface da Assinafy. Não envie imagens ou dados biométricos à Pluga. Se a verificação ficar InReview, o signatário ainda pode assinar; o documento aguarda `pending_identity_review` até a conta aprovar todas as revisões. Rejeitar uma revisão cancela o documento. Confirme sempre `certificated` antes de baixar o arquivo final. Consulte o catálogo do ambiente para eventos de identidade e os endpoints de estimativa de custo antes de envios cobrados.
 
@@ -231,7 +231,7 @@ Eventos podem ser entregues novamente ou fora de ordem. O fluxo validado de rece
 - Para atualizar registros existentes, use o ID do documento como chave de correspondência no destino e consulte sempre o estado atual. Configure e teste a ação de atualização, em vez de acrescentar um novo registro a cada entrega.
 - Para ações que não podem se repetir, registre `account_id + ":" + id` do evento em armazenamento persistente, com reserva atômica antes da ação e estados de processamento/conclusão. Marque a conclusão somente depois de confirmar o resultado; resultado incerto exige reconciliação.
 - Para criações iniciadas em CRM/planilha, use o ID único da operação de origem, persista o ID do documento resultante e impeça duas execuções simultâneas da mesma operação. Uma consulta seguida de criação sem controle de concorrência não garante isso.
-- A criação por modelo aceita `Idempotency-Key`: persista uma chave nova por documento pretendido e reutilize-a somente para reconciliar a mesma criação. Repetir a chave devolve o documento original, mesmo se o body mudar; a chave não expira. A criação de envelopes também aceita a chave, no escopo do workspace; isso não instala deduplicação na Pluga nem cobre outros POSTs. Use `max_total_credits` da estimativa para limitar o gasto.
+- A criação de signatários, documentos, envelopes, solicitações de assinatura, campos, tags e equipes aceita `Idempotency-Key`: persista uma chave nova por recurso pretendido e reutilize-a somente para reconciliar a mesma criação. Repetir a chave devolve o recurso original, mesmo se o body mudar. Isso não instala deduplicação na Pluga nem cobre outros POSTs. Use `max_total_credits` da estimativa para limitar o gasto.
 - Em timeout ou HTTP 5xx depois de uma criação/envio, verifique primeiro se o documento ou convite já existe. Não repita o POST automaticamente nem use o reprocessamento em massa antes dessa conferência.
 
 Esse controle persistente depende do produtor/destino escolhido e não é instalado por este guia. A publicação do tutorial não ativa automações de escrita na conta do cliente.
@@ -271,4 +271,4 @@ PDFs e ZIPs finais foram baixados e conferidos diretamente pela API, fora da Plu
 - [HTTP Request na Pluga](https://pluga.co/ferramentas/http-request/integracao/)
 - Destinos propostos: [Google Sheets](https://pluga.co/ferramentas/google-sheets/integracao/), [Pipedrive](https://pluga.co/ferramentas/pipedrive/integracao/) e [Trello](https://pluga.co/ferramentas/trello/integracao/).
 
-Guia mantido pela Assinafy. Atualizado em 28 de outubro de 2026.
+Guia mantido pela Assinafy. Atualizado em 29 de dezembro de 2026.

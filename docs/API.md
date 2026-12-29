@@ -31,9 +31,9 @@ O timeout padrão é 30 segundos; aceita 1–120000 ms. `maxPages` tem padrão 2
 | `workspace()` | `GET /accounts?page=N&per-page=50` | `Account` selecionado; coalesce consultas concorrentes e exige acesso ao ID configurado |
 | `accountPath(suffix)` | Consulta workspace quando necessário | `/accounts/ACCOUNT_ID` + suffix; use somente suffix definido pela aplicação |
 | `get(path, query?)` | GET autenticado, query codificada | `data` do envelope, com tipo genérico escolhido pelo chamador |
-| `envelope(method, path, options?)` | GET/POST/PUT/PATCH/DELETE; opções `query`, `json` ou `form`; `idempotencyKey?` na criação por modelo ou de envelope | `{data, headers}`; exige status do envelope igual ao HTTP |
+| `envelope(method, path, options?)` | GET/POST/PUT/PATCH/DELETE; opções `query`, `json` ou `form`; `idempotencyKey?` nas [criações idempotentes](#limite-de-créditos-e-criação-idempotente) | `{data, headers}`; exige status do envelope igual ao HTTP |
 | `post(path, json, idempotencyKey?)` | POST JSON autenticado, exceto criação de workspace em `/accounts` | Recurso em `data`, com ID válido; use para criações suportadas |
-| `upload(path, form)` | POST multipart autenticado | Recurso criado em `data`, com ID válido; boundary gerado pelo transporte |
+| `upload(path, form, idempotencyKey?)` | POST multipart autenticado | Recurso criado em `data`, com ID válido; boundary gerado pelo transporte |
 | `list(path, query?, idKey?)` | GET paginado com 50 registros por página | Lista completa; `idKey` é `id` por padrão ou `document_id` para contratos; falha se páginas forem inconsistentes ou o orçamento acabar |
 | `binary(path)` | GET com negociação de JSON/PDF/ZIP/bytes | `Uint8Array`; rejeita páginas JSON/HTML e redirects não autorizados |
 
@@ -58,14 +58,14 @@ O cliente suporta criação idempotente, estimativa, consultas, alterações, ad
 
 ## Ações e listas
 
-`runAction(action, client, input?)` retorna o recurso inteiro de `data`. `input` admite `body` e os IDs exigidos pela ação; `get_document` admite `expand`, e criação por modelo admite `idempotency_key`. Rejeita campos desconhecidos, enums inválidos, controles e limites fora do contrato.
+`runAction(action, client, input?)` retorna o recurso inteiro de `data`. `input` admite `body` e os IDs exigidos pela ação; `get_document` admite `expand`, e as três ações de criação admitem `idempotency_key`. Rejeita campos desconhecidos, enums inválidos, controles e limites fora do contrato.
 
 | Ação | Input | Endpoint e retorno |
 |---|---|---|
-| `create_signer` | `body: {full_name, email?, whatsapp_phone_number?, government_id?}` | POST `/accounts/ACCOUNT_ID/signers` → Signer; nome obrigatório; contatos podem ser adicionados antes do envio |
+| `create_signer` | `body: {full_name, email?, whatsapp_phone_number?, government_id?}`, `idempotency_key?` | POST `/accounts/ACCOUNT_ID/signers` → Signer; nome obrigatório; os contatos aceitam null e podem ser adicionados antes do envio |
 | `get_document` | `document_id`, `expand?: ["envelope_id", "envelope"]`, body omitido ou `{}` | GET `/documents/DOCUMENT_ID` → Document; assignment incluído, verifica ID e workspace |
 | `create_document_from_template` | `template_id`, `body` abaixo, `idempotency_key?` | POST `/accounts/ACCOUNT_ID/templates/TEMPLATE_ID/documents` → Document; modelo `Ready`, papéis completos, editor fields válidos e contatos acessíveis |
-| `request_signatures` | `document_id`, `body` descrito abaixo | POST `/documents/DOCUMENT_ID/assignments` → Assignment; estado válido e nenhum assignment existente |
+| `request_signatures` | `document_id`, `body` descrito abaixo, `idempotency_key?` | POST `/documents/DOCUMENT_ID/assignments` → Assignment; estado válido e nenhum assignment existente, exceto ao repetir a mesma chave |
 
 `loadOptions(list, client, parentId?)` retorna `[{value: "ID", label: "Nome"}]`. Documentos, contatos, modelos e campos consultam a lista do workspace; campos incluem `include_standard=1`. `template_roles` e `editor_fields` exigem template ID e filtram os papéis/placements do modelo; `document_pages` exige document ID e usa o número de página retornado pela API.
 
@@ -84,7 +84,7 @@ Os mesmos valores são aceitos em `signers` de `request_signatures` (virtual/col
 
 Exatamente um canal por signatário. Sem os dois campos, usa Email. Só o canal infere a verificação correspondente; só a verificação infere o canal correspondente para Email/Whatsapp e Email para certificado/biometria. O cliente verifica a forma do contato e a API valida CPF/CNPJ, disponibilidade do recurso e créditos. Consulte POST `/documents/DOCUMENT_ID/assignments/estimate-cost` ou POST `/accounts/ACCOUNT_ID/templates/TEMPLATE_ID/documents/estimate-cost` antes de envios cobrados.
 
-Em assignments, modelos e envelopes, `sign_as` é opcional e aceita `Sign`, `Approve`, `Acknowledge`, `Party`, `Witness`, `Intervening`, `Receipt`, `IssuerEndorserGuarantor`, `IssuerEndorserGuarantorSurety`, `Surety`, `PartySurety`, `JointDebtor`, `PartyJointDebtor`, `ContractingParty`, `ContractedParty`, `Landlord`, `Tenant`, `Buyer`, `Seller`, `AttorneyInFact`, `LegalRepresentative`, `Employer` ou `Employee`; `null` e omissão equivalem a `Sign`. A capacidade fica imutável no assignment e é lida por GET `/documents/DOCUMENT_ID/signer-capacities`, na mesma ordem dos signatários. Ela não aparece no retorno do assignment nem nos webhooks.
+Em assignments, modelos e envelopes, `sign_as` é opcional e aceita `Sign`, `Approve`, `Acknowledge`, `Party`, `Witness`, `Intervening`, `Receipt`, `IssuerEndorserGuarantor`, `IssuerEndorserGuarantorSurety`, `Surety`, `PartySurety`, `JointDebtor`, `PartyJointDebtor`, `ContractingParty`, `ContractedParty`, `Landlord`, `Tenant`, `Buyer`, `Seller`, `AttorneyInFact`, `LegalRepresentative`, `Employer` ou `Employee`; `null` e omissão equivalem a `Sign`. A capacidade fica imutável no assignment e é lida por GET `/documents/DOCUMENT_ID/signer-capacities`, na mesma ordem dos signatários. Ela não aparece no retorno do assignment. Entre os webhooks, somente `signer_handoff` e `signer_replaced` a informam.
 
 `DigitalCertificate` exige assignment `virtual`. Em `request_signatures`, use `method: "virtual"`. Em `create_document_from_template`, use um modelo sem campos posicionados para papéis Signer; esses campos fazem o modelo gerar um assignment `collect`. O SDK rejeita as duas combinações incompatíveis antes do envio com `DIGITAL_CERTIFICATE_REQUIRES_VIRTUAL`.
 
@@ -103,7 +103,7 @@ A estimativa usa `client.envelope('POST', path, { json: body })` e não envia co
 }
 ```
 
-Em collect, envie method collect e entries com as mesmas páginas, campos e signer_id da solicitação. Para `/accounts/ACCOUNT_ID/templates/TEMPLATE_ID/documents/estimate-cost`, envie:
+`signers` é obrigatório também em collect, com uma entrada por signatário. Inclua entries quando a mesma pessoa assina em duas capacidades. `signer_ids` não é lido na estimativa. Para `/accounts/ACCOUNT_ID/templates/TEMPLATE_ID/documents/estimate-cost`, envie:
 
 ```json
 {
@@ -133,7 +133,16 @@ Ambos retornam este modelo completo; os números são ilustrativos. Saldos null 
 }
 ```
 
-Na criação por modelo, envie `idempotency_key` em `runAction`, ou `idempotencyKey` em `envelope`; `post` aceita a chave no terceiro argumento. A chave segue no header `Idempotency-Key` somente no POST final, nunca nos preflights. Use um UUID ASCII novo para cada documento pretendido. A API vincula a chave ao modelo sem prazo de expiração: repetir a mesma chave devolve o documento original e ignora alterações no body. Um documento failed conserva a chave; documento excluído resulta em 404; requisição ainda em andamento resulta em 409. O SDK não repete chamadas automaticamente: persista chave e resultado no integrador antes de decidir reconciliar ou repetir.
+Envie `idempotency_key` em `runAction` (`create_signer`, `create_document_from_template` e `request_signatures`), ou `idempotencyKey` em `envelope`; `post` e `upload` aceitam a chave no terceiro argumento. A chave segue no header `Idempotency-Key` somente no POST final, nunca nos preflights. Use um UUID ASCII novo para cada recurso pretendido. Repetir a mesma chave devolve o recurso original e ignora alterações no body.
+
+| Criação | Alcance da chave |
+|---|---|
+| `/accounts/ACCOUNT_ID/signers`, `/documents`, `/fields`, `/tags` e `/teams` | Usuário, aplicativo OAuth, workspace e rota, enquanto o usuário for membro |
+| `/accounts/ACCOUNT_ID/templates/TEMPLATE_ID/documents` | Modelo, sem expiração |
+| `/accounts/ACCOUNT_ID/envelopes` | Workspace, sem expiração |
+| `/documents/DOCUMENT_ID/assignments` | Documento, sem expiração |
+
+Em OAuth, a chave só vale quando o token também tem o escopo de leitura do recurso. O cliente recusa a chave nas demais operações. Se o documento já tem assignment, `request_signatures` com chave consulta o documento e encaminha a repetição: a mesma chave devolve o assignment original e outra chave recebe HTTP 400. `runAction` valida o body também na repetição: guarde o body original junto da chave. Se ele deixou de ser válido, por exemplo com `expires_at` vencido, repita com `client.post`. Um documento failed conserva a chave; documento excluído resulta em 404; requisição ainda em andamento resulta em 409. O SDK não repete chamadas automaticamente: persista chave e resultado no integrador antes de decidir reconciliar ou repetir.
 
 ```js
 const sent = await runAction('create_document_from_template', client, {
@@ -147,13 +156,65 @@ const sent = await runAction('create_document_from_template', client, {
 
 `expires_at` aceita segundos Unix como número ou texto, data ISO, ou data e hora com ou sem fuso. A API usa UTC na ausência do fuso e 23h59 UTC para uma data sem hora. O prazo deve estar entre uma hora no futuro e `2106-02-07T06:28:15Z`. Omissão, `null`, zero ou texto vazio deixam o documento sem prazo. Em assignments, `max_total_credits: null` remove o teto.
 
-`virtual` é o método padrão e exige signatários. Em `collect` os campos identificam os participantes. Pode-se omitir `signers` ou listar quem precisa de configuração específica. Cada pessoa listada precisa de um campo. Cada passo começa após o anterior. Ao definir `step`, numere todos os participantes a partir de 1, sem lacunas. Uma lista vazia de notificações pede inferência.
+`virtual` é o método padrão e exige signatários. Quando todos assinam por e-mail no mesmo passo, envie apenas `{"signer_ids":["SIGNER_ID"]}` no lugar de `signers`. Em `collect` os campos identificam os participantes. Pode-se omitir `signers` ou listar quem precisa de configuração específica. Cada pessoa listada precisa de um campo. Cada passo começa após o anterior. Ao definir `step`, numere todos os participantes a partir de 1, sem lacunas. Uma lista vazia de notificações pede inferência.
 
 Para assinar em duas capacidades, repita o ID exato duas vezes, com `sign_as` explícitos e diferentes. Repita os mesmos canais, verificação, passo e opção `embedded` nas duas entradas. Em `collect` indique a capacidade em cada campo dessa pessoa e posicione pelo menos um por capacidade. A pessoa recebe um convite, assina uma vez e aparece uma vez em `assignment.signers`. A consulta de capacidades devolve as duas linhas.
 
 `copy_receiver_ids` recebe IDs do workspace. Sem e-mail o contato não recebe cópia. A ação também aceita a chave anterior `copy_receivers` e a converte antes do POST. Use uma das duas. A resposta continua trazendo `copy_receivers`.
 
-Em planos pagos, `approvers` lista contatos distintos que aprovam antes do primeiro passo, por Email ou Whatsapp. Todos devem aprovar e uma recusa interrompe o processo. `allow_handoff` permite uma transferência por participante verificado por Email ou Whatsapp. `reminder` envia até cinco lembretes automáticos por e-mail, `daily` ou `weekly`, em dias úteis das 9h às 18h de São Paulo. Omissão ou `null` desativa os lembretes. A opção `require_scroll_to_end: true` exige que a página de assinatura informe que o participante chegou ao fim do documento.
+Em planos pagos, `approvers` lista contatos distintos que aprovam antes do primeiro passo, por Email ou Whatsapp, e exige ao menos uma entrada em `signers`, inclusive em `collect`. Todos devem aprovar e uma recusa interrompe o processo. `allow_handoff` permite que cada participante verificado por Email ou Whatsapp transfira cada documento uma vez; quem recebe não transfere de novo. `reminder` envia até cinco lembretes automáticos por e-mail, `daily` ou `weekly`, em dias úteis das 9h às 18h de São Paulo. Omissão ou `null` desativa os lembretes. A opção `require_scroll_to_end: true` exige que a página de assinatura informe que o participante chegou ao fim do documento.
+
+`require_signature_image: true` só permite assinar depois que o participante criou a imagem da assinatura. Em `collect` ela já é exigida, e `DigitalCertificate` não usa imagem. Em planos pagos, `hide_signers: true` oculta os signatários uns dos outros nas mensagens, na página e na cópia certificada de cada um; `hide_signer_count: true` oculta também a quantidade e exige `hide_signers: true`. Nenhum dos dois aceita `DigitalCertificate`. O assignment retorna `hide_signers` e `hide_signer_count` somente quando ativados. As três opções valem para assignments, modelos, envelopes e agendamentos, e são fixadas na criação.
+
+Em cada campo de `entries`, `field_name` troca o nome mostrado neste documento, com até 255 caracteres e sem HTML, e `field_required` define se o preenchimento é obrigatório. Com `null` ou omissão vale a definição do campo. Campos `signature`, `initial` e `signatureDate` ignoram os dois.
+
+### Substituição de signatário
+
+Em planos pagos, quem enviou o documento pode substituir um signatário que ainda não assinou, verificado por Email ou Whatsapp e sem `embedded`. Aprovadores não podem ser substituídos. As operações exigem API key e não aceitam aplicativos OAuth.
+
+`client.get('/documents/DOCUMENT_ID/signers/SIGNER_ID/replacement')`, sem corpo, mostra os documentos que mudam de mãos, os canais que o novo contato precisa ter e o custo do convite:
+
+```json
+{
+  "status": 200,
+  "message": "",
+  "data": {
+    "documents": [
+      {
+        "id": "DOCUMENT_ID",
+        "name": "contrato.pdf"
+      }
+    ],
+    "channels": [
+      "Email"
+    ],
+    "credits": 0
+  }
+}
+```
+
+Confirme com `client.envelope('POST', path, { json: body })` no mesmo caminho. Envie todos os IDs de `documents`, na mesma ordem, um contato existente e o motivo, com até 255 caracteres e sem HTML. `max_total_credits` é opcional:
+
+```json
+{
+  "document_ids": [
+    "DOCUMENT_ID"
+  ],
+  "signer_id": "NEW_SIGNER_ID",
+  "reason": "Novo representante da empresa.",
+  "max_total_credits": 0
+}
+```
+
+```json
+{
+  "status": 200,
+  "message": "",
+  "data": []
+}
+```
+
+HTTP 409 indica que a lista de documentos ou o participante mudou, ou que o convite custa mais que o limite. HTTP 403 indica plano, permissão ou prazo encerrado, e 404 indica que não há assinatura pendente. Consulte a prévia de novo antes de repetir. O evento `signer_replaced` confirma a troca, e `signer_handoff` indica a transferência feita pelo próprio signatário.
 
 ### Assinatura incorporada
 
@@ -172,6 +233,7 @@ Ambos retornam o modelo abaixo; GET `/accounts/ACCOUNT_ID/embed-origins` retorna
   "status": 200,
   "message": "",
   "data": {
+    "resource": "account_embed_origin",
     "id": "ORIGIN_ID",
     "origin": "https://app.example.com",
     "created_at": "2026-11-11T12:00:00Z"
@@ -573,6 +635,7 @@ A política de alertas do workspace é independente dos convites dos signatário
       "DocumentProcessingFailed": true,
       "TemplateProcessingFailed": true,
       "SignerWhatsappFailed": true,
+      "SignerEmailFailed": true,
       "ContractRenewalNotice": true,
       "ContractExpiring": true,
       "ContractExpired": true,
@@ -589,7 +652,7 @@ A política de alertas do workspace é independente dos convites dos signatário
 
 `listContracts`, `getContract`, `getContractFamily`, `updateContract`, `renewContract` e `terminateContract`, com todos os tipos, filtros e payloads completos, estão em [CONTRACTS.md](CONTRACTS.md). As quatro ações de documentos continuam disponíveis em `runAction`.
 
-Templates aceitam `id` ou `email` por papel. Sem id, o e-mail pode reutilizar um contato do workspace, exceto quando o próprio signatário informou esse endereço na confirmação de dados. Use o ID para escolher o contato exato. Para um contato novo, envie name e, quando necessário, whatsapp_phone_number. Id prevalece se ambos forem enviados. Todos os papéis Signer e campos Editor são obrigatórios, CopyReceiver é opcional. Cada signer precisa de um campo em collect. A criação por modelo responde uploaded/assignment null e conclui o envio em segundo plano; acompanhe pending_signature ou failed.
+Templates aceitam `id` ou `email` por papel. Vários contatos podem assinar no mesmo papel Signer, com uma entrada para cada um. Sem id, o e-mail pode reutilizar um contato do workspace, exceto quando o próprio signatário informou esse endereço na confirmação de dados. Use o ID para escolher o contato exato. Sem id, envie sempre name e, no canal Whatsapp, whatsapp_phone_number; um contato reutilizado mantém os próprios dados. Em editor_fields, value aceita texto não vazio, número ou true. Id prevalece se ambos forem enviados. Todos os papéis Signer e campos Editor são obrigatórios, CopyReceiver é opcional. Cada signer precisa de um campo em collect. A criação por modelo responde uploaded/assignment null e conclui o envio em segundo plano; acompanhe pending_signature ou failed.
 
 ## Webhooks
 
@@ -627,6 +690,10 @@ O helper legado exige `is_active: true` e configuração completa; alteração d
 ```
 
 Sem `webhookId`, a chave termina no ID da atividade. `document_id` aparece somente para eventos conhecidos de documento, com `object.type: Document`; `status` aparece quando fornecido. Eventos novos são tolerados sem inventar document ID. O helper não autentica mensagens nem implementa deduplicação persistente.
+
+Um endpoint desativado que nunca foi configurado pode ter `url` e `email` nulos.
+
+`document_approved` e `approval_rejected` informam a decisão de um aprovador. `signer_handoff` e `signer_replaced` informam a troca de um signatário. O payload original traz nomes e motivo, que o normalizador omite.
 
 Também são eventos de documento `document_expiring` (prazo menor que 24 horas), `document_expired`, `signature_reminder_sent` e `signature_request_delivery_failed`. Os dois últimos podem trazer contato no payload original; `normalizeEvent` omite esse payload e conserva apenas o ID e estado do documento.
 
@@ -707,7 +774,7 @@ Os escopos abaixo incluem as leituras que as ações fazem antes de gravar. A de
 | Listar equipes e administrar equipes | `teams:read` para listar e `teams:write` para administrar |
 | Renovar a conexão | `offline_access` no consentimento inicial |
 
-GET `/accounts` aceita OAuth sem escopo adicional. A emissão de sessões Embed, a administração de origens, a política de notificações, a decisão de revisão de identidade e a leitura de segredo exigem API key neste cliente.
+GET `/accounts` aceita OAuth sem escopo adicional. A emissão de sessões Embed, a administração de origens, a política de notificações, a decisão de revisão de identidade, a substituição de signatário e a leitura de segredo exigem API key neste cliente.
 
 | Função | Input | Request/response |
 |---|---|---|
@@ -948,6 +1015,7 @@ Response HTTP:
             "is_read_only": false,
             "is_visible": true
           },
+          "field_name": null,
           "display_settings": {
             "left": 20,
             "top": 30,
@@ -1043,7 +1111,10 @@ Request JSON:
     "EXAMPLE"
   ],
   "team_id": null,
-  "max_total_credits": 1.5
+  "max_total_credits": 1.5,
+  "require_signature_image": true,
+  "hide_signers": true,
+  "hide_signer_count": true
 }
 ```
 
@@ -1122,7 +1193,9 @@ Request JSON:
             "fontSize": 22,
             "backgroundColor": "#D5EBFF"
           },
-          "sign_as": "Witness"
+          "sign_as": "Witness",
+          "field_name": null,
+          "field_required": null
         }
       ]
     }
@@ -1141,7 +1214,10 @@ Request JSON:
   ],
   "allow_handoff": false,
   "reminder": "weekly",
-  "require_scroll_to_end": true
+  "require_scroll_to_end": true,
+  "require_signature_image": true,
+  "hide_signers": true,
+  "hide_signer_count": true
 }
 ```
 
@@ -1233,6 +1309,7 @@ Response HTTP:
           "is_read_only": false,
           "is_visible": true
         },
+        "field_name": null,
         "display_settings": {
           "left": 20,
           "top": 30,
@@ -1269,7 +1346,9 @@ Response HTTP:
       }
     ],
     "document_id": "DOCUMENT_ID",
-    "created_at": "2026-10-28T12:00:00Z"
+    "created_at": "2026-10-28T12:00:00Z",
+    "hide_signers": true,
+    "hide_signer_count": true
   }
 }
 ```

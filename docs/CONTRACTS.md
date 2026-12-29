@@ -75,11 +75,11 @@ PUT envia somente os atributos que mudam, com pelo menos um atributo. Request co
 }
 ```
 
-Omita `updated_at` no primeiro cadastro. Depois, copie exatamente o valor da última consulta. `external_references` substitui a lista inteira; `[]` ou null limpa as referências. Os campos anuláveis do tipo `ContractInput` aceitam null para limpar; `status`, `auto_renew`, `relation_type` e `updated_at` seguem os tipos do schema publicado e não aceitam null neste cliente. Omitir um atributo o preserva. Valores têm até duas casas decimais e limite de 9999999999999.99; currency tem três letras. Vigência começa no ano 1000, com fim igual ou posterior ao início. Renovação admite 1–600 meses, aviso 0–3650 dias.
+Omita `updated_at` no primeiro cadastro. Depois, copie exatamente o valor da última consulta. `external_references` substitui a lista inteira; `[]` ou null limpa as referências. Os campos anuláveis do tipo `ContractInput` aceitam null para limpar; `status` e `relation_type` não aceitam null. Em `auto_renew`, null volta a false; em `updated_at`, null equivale a omitir a precondição. Omitir um atributo o preserva. Valores têm até duas casas decimais e limite de 9999999999999.99; currency tem três letras. Vigência começa no ano 1000, com fim igual ou posterior ao início. Renovação admite 1–600 meses, aviso 0–3650 dias.
 
 `metadata` admite até 50 chaves de 1–40 letras, dígitos, ponto, `_` ou `-`, com texto de até 500 caracteres por valor. Referências externas admitem até 20 itens; `system` usa esses mesmos caracteres, até 64, e é convertido para minúsculas pela API. `id` tem até 255 caracteres, sem emoji/caracteres de quatro bytes. Pares iguais sem distinguir maiúsculas são deduplicados pelo servidor. A API pode rejeitar outras equivalências do banco. CPF/CNPJ e pertença do responsável são validados pelo serviço.
 
-No cadastro inicial, `status` aceita draft, active, expired ou terminated; expired exige fim no passado e terminated exige fim. Depois, use os endpoints de renovação/encerramento para mudar contratos fechados. Um contrato ativo não volta a draft. Alterar `end_date` avança `term`. Documento cancelado, recusado ou expirado não aceita termos novos; termos existentes continuam editáveis.
+No cadastro inicial, `status` aceita draft, active, expired ou terminated; expired exige fim no passado e terminated exige fim. Omitido no cadastro, status é active. Depois, um contrato expired reabre por renovação ou por um `end_date` de hoje em diante, e um contrato terminated permanece encerrado. Um contrato ativo não volta a draft. Definir o primeiro `end_date` ou adiá-lo avança `term`. Documento cancelado, recusado ou expirado não aceita termos novos; termos existentes continuam editáveis.
 
 Resposta HTTP completa dos termos:
 
@@ -171,7 +171,7 @@ Request completo de `renewContract`:
 }
 ```
 
-Envie `term` atual ou um `end_date` posterior ao atual. Sem end_date, a API usa renewal_term_months (12 quando ausente) até alcançar um fim futuro; term é obrigatório nesse caso. Value omitido mantém o valor; null o limpa. A resposta tem o modelo DocumentContract completo acima, com novo end_date, term incrementado, status active e updated_at atual. Expired pode ser reaberto; terminated não pode ser renovado. Uma repetição com term antigo ou data já alcançada é recusada (400), e updated_at divergente resulta em 409. O cliente não faz replay automático.
+Envie `term` atual ou um `end_date` posterior ao atual. Sem end_date, a API usa renewal_term_months (12 quando ausente) até alcançar hoje ou uma data posterior; term é obrigatório nesse caso. Value omitido mantém o valor; null o limpa. A resposta tem o modelo DocumentContract completo acima, com novo end_date, term incrementado, status active e updated_at atual. Expired pode ser reaberto; terminated não pode ser renovado. Uma repetição com term antigo ou data já alcançada é recusada (400), e updated_at divergente resulta em 409. O cliente não faz replay automático.
 
 ### Encerramento direto
 

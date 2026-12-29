@@ -97,6 +97,12 @@ test('matching endpoint is reused; changing an existing URL requires explicit up
   const changed = mock([catalog(), workspaceStep(), { response: ok([{ ...endpoint, signing_enabled: false }]) }]);
   await assert.rejects(registerWebhookEndpoint(client(changed), input), hasCode('EXISTING_SUBSCRIPTION')); changed.done();
 });
+test('an endpoint that was never configured stays readable beside active ones', async () => {
+  const unset = { id: 'unset1', url: null, email: null, name: null, events: [], is_active: false, signing_enabled: false,
+    created_at: '2026-10-01T12:00:00Z', updated_at: '2026-10-01T12:00:00Z' };
+  const m = mock([workspaceStep(), { response: ok([unset]) }]);
+  assert.deepEqual(await listWebhookEndpoints(client(m)), [unset]); m.done();
+});
 test('endpoint list rejects malformed entries and registration preserves the plan-limit 403', async () => {
   const malformed = mock([workspaceStep(), { response: ok([{}]) }]);
   await assert.rejects(listWebhookEndpoints(client(malformed)), hasCode('INVALID_RESPONSE')); malformed.done();
@@ -223,4 +229,11 @@ test('webhook rotation validates inputs and incomplete grace responses remain un
     await assert.rejects(rotateWebhookSecret(client(m), endpoint.id, { keep_previous: true }), e => e.outcomeUnknown && !e.safeToRetry);
     m.done();
   }
+});
+
+test('a null alternative accepts only null', async () => {
+  const { validate } = await import('../dist/validation.js');
+  const schema = { oneOf: [{ type: 'string' }, { type: 'integer' }, { type: 'null' }] };
+  for (const value of ['1', 1, null]) validate(value, schema, {});
+  for (const value of [true, {}, []]) assert.throws(() => validate(value, schema, {}), hasCode('INVALID_INPUT'));
 });

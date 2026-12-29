@@ -170,10 +170,32 @@ test('invalid ceilings and misplaced or unsafe idempotency keys fail before HTTP
   for (const idempotency_key of ['', ' key', 'key ', 'key\r\nAuthorization: secret', 123]) {
     await assert.rejects(runAction('create_document_from_template', client(m), { template_id: 'template1', body: { signers: [] }, idempotency_key }), hasCode('INVALID_INPUT'));
   }
-  await assert.rejects(runAction('create_signer', client(m), { body: { full_name: 'Example' }, idempotency_key: 'key' }), hasCode('INVALID_INPUT'));
+  await assert.rejects(runAction('get_document', client(m), { document_id: 'document1', idempotency_key: 'key' }), hasCode('INVALID_INPUT'));
   await assert.rejects(client(m).post('/documents', {}, 'key'), hasCode('INVALID_INPUT'));
   await assert.rejects(client(m).envelope('GET', '/accounts/workspace1/templates/template1/documents', { idempotencyKey: 'key' }), hasCode('INVALID_INPUT'));
   m.done();
+});
+
+test('contacts, uploads and other keyed creations forward their idempotency key', async () => {
+  const keyed = path => ({ response: ok({ id: 'created1' }), check(url, init) {
+    assert.equal(url.pathname, `/v1${path}`); assert.equal(init.headers['Idempotency-Key'], 'saved-key');
+  } });
+  const account = '/accounts/workspace1';
+  const m = mock([workspaceStep(), ...['/signers', '/documents', '/fields', '/tags', '/teams'].map(path => keyed(account + path))]);
+  const c = client(m);
+  await runAction('create_signer', c, { body: { full_name: 'Example', email: null, whatsapp_phone_number: null, government_id: null }, idempotency_key: 'saved-key' });
+  await c.upload(`${account}/documents`, new FormData(), 'saved-key');
+  for (const path of ['/fields', '/tags', '/teams']) await c.post(account + path, { name: 'Example' }, 'saved-key');
+  m.done();
+});
+
+test('a keyed assignment replay reaches the service although the document was already sent', async () => {
+  const body = { method: 'virtual', signers: [{ id: 'signer1' }] };
+  const sent = { ...readyDocument, status: 'pending_signature', assignment: { id: 'assignment1' } };
+  const m = mock([workspaceStep(), { response: ok(sent) }, { response: ok({ id: 'assignment1' }), check(url, init) {
+    jsonCheck('/documents/document1/assignments', body)(url, init); assert.equal(init.headers['Idempotency-Key'], 'saved-key');
+  } }]);
+  assert.equal((await runAction('request_signatures', client(m), { document_id: 'document1', body, idempotency_key: 'saved-key' })).id, 'assignment1'); m.done();
 });
 
 test('an idempotency key does not trigger automatic replay after an uncertain template write', async () => {

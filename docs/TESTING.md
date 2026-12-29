@@ -11,7 +11,7 @@ npm run test:coverage
 
 `check` executa lint/sintaxe, typecheck estrito, build e testes Node.js. A suíte usa transporte simulado e bloqueia acesso real à rede: não cria documentos, modifica endpoints ou envia convites. Os cenários cobrem API key/OAuth, isolamento de workspace/ambiente, recusa de criação de workspace, todas as ações/listas, capacidades `sign_as`, geometria collect, Email/WhatsApp/DigitalCertificate/IdDocumentFaceMatchBasic, combinações de canais em template/virtual/collect, CPF/CNPJ, revisão de identidade, limites, paginação, redirects, resultados desconhecidos de escrita, PKCE, refresh, revogação, segredo retornado na criação, endpoints múltiplos, assinaturas Standard Webhooks, eventos de prazo/lembrete/falha de entrega, rotação OAuth, signatários inline, termos/aditivos CLM, paginação por document_id, conflitos e eventos de contrato, teto de créditos, chave de idempotência, embedded, expansões de documentos/famílias, transição de segredos e recusa de refresh sem rotação, criação idempotente de envelopes, operações de gerenciamento/ZIP e rejeição de bodies JSON/multipart ambíguos.
 
-Use releases corrigidos das linhas suportadas: Node.js 22.23.4+, 24.22.1+ ou 26.12.1+. A matriz da CI resolve o patch mais recente de cada major.
+Use releases corrigidos das linhas suportadas: Node.js 22.24.0+, 24.24.0+ ou 26.15.0+. A matriz da CI resolve o patch mais recente de cada major.
 
 `contract` lê o OpenAPI público e verifica requests/responses, schemas referenciados, endpoints auxiliares, receitas, parâmetros, catálogo de eventos e autenticação. Também pode receber um arquivo local:
 
@@ -46,7 +46,7 @@ A1/A3 exigem assinatura na interface do signatário com certificado ICP-Brasil c
 
 Biometria exige CPF válido, recurso ID Document + Face Match e captura consentida pelo próprio signatário. Teste aprovação direta, falha e revisão: InReview permite assinatura, pending_identity_review bloqueia certificação, aprovação de todas as revisões libera o arquivo e rejeição cancela o documento. Consulte o catálogo do ambiente antes de registrar eventos de identidade; sandbox e produção podem disponibilizar recursos em momentos diferentes. Não use dados biométricos ou destinatários reais sem autorização.
 
-Confirme a leitura de duas capacidades para um contato em `virtual` e um campo por capacidade em `collect`. Confira aprovação, transferência e rolagem com o plano adequado. Compare o histórico de notificações com os eventos de entrega e abertura. Para agendamentos, verifique a lista pelo documento e cancele enquanto estiver pendente. Valide o envio antecipado em um pedido separado e confirme o ID criado.
+Confirme a leitura de duas capacidades para um contato em `virtual` e um campo por capacidade em `collect`. Repita um assignment com a mesma chave e confirme o mesmo ID, sem novo convite. Confira aprovação, transferência, substituição, rolagem e signatários ocultos com o plano adequado. O plano gratuito tem limite diário de convites por e-mail; em HTTP 429, aguarde `Retry-After`. Compare o histórico de notificações com os eventos de entrega e abertura. Para agendamentos, verifique a lista pelo documento e cancele enquanto estiver pendente. Valide o envio antecipado em um pedido separado e confirme o ID criado.
 
 ## Aceitação CLM
 

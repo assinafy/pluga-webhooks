@@ -13,7 +13,7 @@ export interface ContractInput {
   currency?: string | null;
   start_date?: string | null;
   end_date?: string | null;
-  auto_renew?: boolean;
+  auto_renew?: boolean | null;
   renewal_term_months?: number | null;
   notice_period_days?: number | null;
   owner_id?: string | null;
@@ -21,10 +21,10 @@ export interface ContractInput {
   external_references?: { system: string; id: string }[] | null;
   parent_document_id?: string | null;
   relation_type?: 'amendment' | 'renewal' | 'termination';
-  updated_at?: string;
+  updated_at?: string | null;
 }
-export interface ContractRenewal { end_date?: string | null; value?: number | null; term?: number; updated_at?: string }
-export interface ContractTermination { reason?: string | null; updated_at?: string }
+export interface ContractRenewal { end_date?: string | null; value?: number | null; term?: number; updated_at?: string | null }
+export interface ContractTermination { reason?: string | null; updated_at?: string | null }
 export interface ContractFilters {
   status?: string;
   counterparty?: string;
@@ -119,8 +119,8 @@ async function write(client: AssinafyClient, documentId: string, suffix: '' | '/
   validate(input, schema, schemas);
   invariant(suffix || Object.keys(input).length > 0, 'INVALID_INPUT', 'Send at least one contract attribute.');
   const terms = input as ContractInput;
-  if (terms.value != null) invariant(terms.value >= 0 && terms.value <= 9999999999999.99 && Number(terms.value.toFixed(2)) === terms.value,
-    'INVALID_INPUT', 'Contract value must be non-negative with at most two decimal places.');
+  if (terms.value != null) invariant(Number(terms.value.toFixed(2)) === terms.value,
+    'INVALID_INPUT', 'Contract value allows at most two decimal places.');
   for (const date of [terms.start_date, terms.end_date]) if (date != null) invariant(date >= '1000-01-01', 'INVALID_INPUT', 'Contract dates start at year 1000.');
   if (terms.start_date && terms.end_date) invariant(terms.end_date >= terms.start_date, 'INVALID_INPUT', 'Contract end date precedes its start.');
   if (terms.currency != null) invariant(/^[A-Za-z]{3}$/.test(terms.currency), 'INVALID_INPUT', 'Use a three-letter currency code.');

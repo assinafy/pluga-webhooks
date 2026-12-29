@@ -118,6 +118,11 @@ function validateSigning(rows: Row[]): void {
       'INVALID_STEPS', 'Each digital certificate signer must be alone in its signing step.');
   }
 }
+function validateHiddenSigners(rows: Row[], body: Row): void {
+  invariant(body.hide_signer_count !== true || body.hide_signers === true, 'INVALID_INPUT', 'Hide the signers before hiding their count.');
+  invariant(body.hide_signers !== true || rows.every(row => row.verification_method !== 'DigitalCertificate'),
+    'INVALID_VERIFICATION', 'Digital certificate signers cannot be hidden from each other.');
+}
 function validateDigitalCertificateMethod(rows: Row[], method: unknown): void {
   invariant(method === 'virtual' || rows.every(row => row.verification_method !== 'DigitalCertificate'),
     'DIGITAL_CERTIFICATE_REQUIRES_VIRTUAL', 'Digital certificate signers require a virtual assignment without placed fields.');
@@ -132,18 +137,17 @@ async function verifyContacts(client: AssinafyClient, rows: Row[], copies: strin
   for (const row of rows) {
     if (row.id !== undefined) { contacts.set(row, existing.get(String(row.id))!); continue; }
     invariant(typeof row.email === 'string' && EMAIL_PATTERN.test(row.email), 'INVALID_CONTACT', 'Provide an existing signer ID or a valid email.');
-    const found = byEmail.get(row.email.toLowerCase());
-    if (!found) {
-      invariant(typeof row.name === 'string' && row.name.trim(), 'INVALID_CONTACT', 'A new inline signer needs a name.');
-      if (row.whatsapp_phone_number !== undefined) invariant(typeof row.whatsapp_phone_number === 'string' && E164_PATTERN.test(row.whatsapp_phone_number),
-        'INVALID_PHONE', 'Use an E.164 WhatsApp number, including + and country code.');
-    }
-    contacts.set(row, found ?? row);
+    invariant(typeof row.name === 'string' && row.name.trim(), 'INVALID_CONTACT', 'An inline signer needs a name.');
+    if (row.whatsapp_phone_number !== undefined) invariant(E164_PATTERN.test(String(row.whatsapp_phone_number)),
+      'INVALID_PHONE', 'Use an E.164 WhatsApp number, including + and country code.');
+    contacts.set(row, byEmail.get(row.email.toLowerCase()) ?? row);
   }
   for (const row of signingRows) {
     const contact = contacts.get(row)!;
     const notifications = row.notification_methods as string[] | undefined;
     const channel = notifications?.[0] ?? (row.verification_method === 'Whatsapp' ? 'Whatsapp' : 'Email');
+    invariant(channel !== 'Whatsapp' || row.id !== undefined || row.whatsapp_phone_number !== undefined,
+      'INVALID_CONTACT', 'An inline WhatsApp signer needs a phone number.');
     invariant(channel === 'Whatsapp' ? typeof contact.whatsapp_phone_number === 'string' && E164_PATTERN.test(contact.whatsapp_phone_number) :
       typeof contact.email === 'string' && EMAIL_PATTERN.test(contact.email),
     'INVALID_CONTACT', 'The signer needs a valid contact for the selected notification channel.');
@@ -158,8 +162,8 @@ export async function runAction(action: ActionId, client: AssinafyClient, input:
   invariant(Object.hasOwn(contract.actions, action), 'UNKNOWN_ACTION', 'Unknown action.');
   const definition = contract.actions[action];
   invariant(record(input) && Object.keys(input).every(key => ['body', ...(definition.path.includes('{documentId}') ? ['document_id'] : []),
-    ...(definition.path.includes('{templateId}') ? ['template_id', 'idempotency_key'] : []),
-    ...(action === 'get_document' ? ['expand'] : [])].includes(key)), 'INVALID_INPUT', 'Unknown action input.');
+    ...(definition.path.includes('{templateId}') ? ['template_id'] : []),
+    action === 'get_document' ? 'expand' : 'idempotency_key'].includes(key)), 'INVALID_INPUT', 'Unknown action input.');
   if (input.idempotency_key !== undefined) checkIdempotencyKey(input.idempotency_key);
   if (input.expand !== undefined) validate(input.expand, { type: 'array', items: { type: 'string', enum: ['envelope_id', 'envelope'] } }, schemas);
   let body = input.body === undefined ? {} : input.body;
@@ -172,13 +176,12 @@ export async function runAction(action: ActionId, client: AssinafyClient, input:
   validate(body, definition.input as Schema, schemas);
   if (action === 'get_document') return document(client, id(input.document_id, 'Document ID'), input.expand);
 
-  if (body.max_total_credits !== undefined) invariant(Number(body.max_total_credits) >= 0, 'INVALID_INPUT', 'The credit ceiling must be non-negative.');
   if (body.expires_at !== undefined) checkExpiration(body.expires_at, (client.runtime.now ?? Date.now)());
   if (action === 'create_signer') {
     invariant(typeof body.full_name === 'string' && body.full_name.trim(), 'INVALID_INPUT', 'Full name is required.');
-    if (body.whatsapp_phone_number !== undefined) invariant(E164_PATTERN.test(String(body.whatsapp_phone_number)),
+    if (body.whatsapp_phone_number != null) invariant(E164_PATTERN.test(String(body.whatsapp_phone_number)),
       'INVALID_PHONE', 'Use an E.164 WhatsApp number, including + and country code.');
-    return client.post<Resource>(await client.accountPath('/signers'), body);
+    return client.post<Resource>(await client.accountPath('/signers'), body, input.idempotency_key);
   }
 
   const rows = objectRows(body.signers ?? []);
@@ -191,11 +194,13 @@ export async function runAction(action: ActionId, client: AssinafyClient, input:
     const nonEditors = roles.filter(role => String(role.assignment_type).toLowerCase() !== 'editor');
     const roleIds = rows.map(row => id(row.role_id, 'Role ID'));
     const signingRoles = new Set(nonEditors.filter(role => String(role.assignment_type).toLowerCase() === 'signer').map(role => role.id));
-    invariant(signingRoles.size > 0 && new Set(roleIds).size === roleIds.length &&
+    const copyIds = roleIds.filter(value => !signingRoles.has(value));
+    invariant(signingRoles.size > 0 && new Set(copyIds).size === copyIds.length &&
       roleIds.every(value => nonEditors.some(role => role.id === value)) && [...signingRoles].every(value => roleIds.includes(String(value))),
-    'INVALID_ROLE_MAPPING', 'Map every signing role exactly once; copy roles are optional.');
+    'INVALID_ROLE_MAPPING', 'Map every signing role; each copy role is optional and takes one contact.');
     const signingRows = rows.filter(row => signingRoles.has(row.role_id));
     validateSigning(signingRows);
+    validateHiddenSigners(signingRows, body);
     const placements = objectRows(selected.pages ?? []).flatMap(page => objectRows(page.fields ?? []));
     const placedSigners = new Set(placements.filter(field => signingRoles.has(field.role_id)).map(field => field.role_id));
     validateDigitalCertificateMethod(signingRows, placedSigners.size ? 'collect' : 'virtual');
@@ -203,7 +208,7 @@ export async function runAction(action: ActionId, client: AssinafyClient, input:
     const editorRoles = new Set(roles.filter(role => String(role.assignment_type).toLowerCase() === 'editor').map(role => role.id));
     const editorIds = new Set(placements.filter(field => editorRoles.has(field.role_id)).map(field => field.field_id));
     const fields = objectRows(body.editor_fields ?? []);
-    invariant(fields.length === editorIds.size && fields.every(field => editorIds.has(field.field_id) && typeof field.value === 'string' && field.value.trim()) &&
+    invariant(fields.length === editorIds.size && fields.every(field => editorIds.has(field.field_id) && (typeof field.value !== 'string' || field.value.trim())) &&
       new Set(fields.map(field => field.field_id)).size === fields.length,
       'INVALID_EDITOR_FIELDS', 'Supply every editor field exactly once with a non-empty value.');
     if (body.tags !== undefined) invariant((body.tags as string[]).every(tag => {
@@ -217,15 +222,22 @@ export async function runAction(action: ActionId, client: AssinafyClient, input:
     await verifyContacts(client, rows, [], signingRows);
     path = await client.accountPath(`/templates/${templateId}/documents`);
   } else {
-    const groups = assignmentSigners(rows);
+    const signerIds = body.signer_ids as string[] | undefined;
+    invariant(!signerIds || !rows.length && body.method !== 'collect', 'INVALID_SIGNERS', 'Use signer_ids only for a virtual request without signers.');
+    const groups = assignmentSigners(signerIds?.map(value => ({ id: value })) ?? rows);
     const signingRows = Array.from(groups.values(), group => group[0]!);
     if (rows.length || body.method !== 'collect') validateSigning(signingRows);
     validateDigitalCertificateMethod(signingRows, body.method ?? 'virtual');
+    validateHiddenSigners(signingRows, body);
     const approvers = objectRows(body.approvers ?? []);
     invariant(new Set(approvers.map(row => id(row.id, 'Approver ID').toLowerCase())).size === approvers.length,
       'INVALID_SIGNERS', 'Choose distinct approvers.');
+    invariant(!approvers.length || rows.length, 'INVALID_SIGNERS', 'Approvers require at least one entry in signers.');
     const documentId = id(input.document_id, 'Document ID');
+    path = `/documents/${documentId}/assignments`;
     const selected = await document(client, documentId);
+    // The service returns the assignment this key created, or rejects a key that did not create it.
+    if (selected.assignment !== null && input.idempotency_key !== undefined) return client.post<Resource>(path, body, input.idempotency_key);
     invariant(selected.assignment === null, 'ALREADY_SENT', 'The document already has a signature request.');
     invariant(['uploaded', 'metadata_processing', 'metadata_ready'].includes(String(selected.status)), 'DOCUMENT_NOT_READY', 'The document cannot be sent in its current state.');
     let contacts = signingRows;
@@ -234,7 +246,6 @@ export async function runAction(action: ActionId, client: AssinafyClient, input:
       contacts = checkPlacements(body.entries, selected.pages, groups);
     }
     await verifyContacts(client, [...contacts, ...approvers], body.copy_receiver_ids as string[] | undefined);
-    path = `/documents/${documentId}/assignments`;
   }
   return client.post<Resource>(path, body, input.idempotency_key);
 }

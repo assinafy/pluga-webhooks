@@ -81,7 +81,10 @@
           "language": null
         }
       },
-      "oauth_scope": "documents:write"
+      "oauth_scope": "documents:write",
+      "headers": {
+        "Idempotency-Key": "<PERSISTED_SIGNER_KEY>"
+      }
     },
     {
       "id": "get_document",
@@ -198,6 +201,7 @@
                   "is_read_only": false,
                   "is_visible": true
                 },
+                "field_name": null,
                 "display_settings": {
                   "left": 20,
                   "top": 30,
@@ -398,7 +402,10 @@
           "verification_url": null
         }
       },
-      "oauth_scope": "templates:write"
+      "oauth_scope": "templates:write",
+      "headers": {
+        "Idempotency-Key": "<UNIQUE_DOCUMENT_REQUEST_KEY>"
+      }
     },
     {
       "id": "request_signatures",
@@ -494,6 +501,7 @@
                 "is_read_only": false,
                 "is_visible": true
               },
+              "field_name": null,
               "display_settings": {
                 "left": 20,
                 "top": 30,
@@ -533,7 +541,10 @@
           "created_at": "2026-10-28T12:00:00Z"
         }
       },
-      "oauth_scope": "documents:write"
+      "oauth_scope": "documents:write",
+      "headers": {
+        "Idempotency-Key": "<PERSISTED_ASSIGNMENT_KEY>"
+      }
     },
     {
       "id": "request_signatures_biometric",
@@ -628,6 +639,7 @@
                 "is_read_only": false,
                 "is_visible": true
               },
+              "field_name": null,
               "display_settings": {
                 "left": 20,
                 "top": 30,
@@ -667,7 +679,10 @@
           "created_at": "2026-10-28T12:00:00Z"
         }
       },
-      "oauth_scope": "documents:write"
+      "oauth_scope": "documents:write",
+      "headers": {
+        "Idempotency-Key": "<PERSISTED_ASSIGNMENT_KEY>"
+      }
     },
     {
       "id": "event_types",
@@ -877,7 +892,10 @@
           "verification_url": null
         }
       },
-      "oauth_scope": "templates:write"
+      "oauth_scope": "templates:write",
+      "headers": {
+        "Idempotency-Key": "<UNIQUE_DOCUMENT_REQUEST_KEY>"
+      }
     },
     {
       "id": "list_contracts",
@@ -1334,7 +1352,10 @@
               "COPY_RECEIVER_ID"
             ]
           }
-        ]
+        ],
+        "require_signature_image": false,
+        "hide_signers": false,
+        "hide_signer_count": false
       },
       "response_model": {
         "status": 200,
@@ -1409,7 +1430,10 @@
               "COPY_RECEIVER_ID"
             ]
           }
-        ]
+        ],
+        "require_signature_image": false,
+        "hide_signers": false,
+        "hide_signer_count": false
       },
       "response_model": {
         "status": 200,
@@ -1954,6 +1978,7 @@
         "status": 200,
         "message": "",
         "data": {
+          "resource": "account_embed_origin",
           "id": "ORIGIN_ID",
           "origin": "https://app.example.com",
           "created_at": "2026-12-22T12:00:00Z"
@@ -1973,6 +1998,7 @@
         "status": 200,
         "message": "",
         "data": {
+          "resource": "account_embed_origin",
           "id": "ORIGIN_ID",
           "origin": "https://app.example.com",
           "created_at": "2026-12-22T12:00:00Z"
@@ -2168,6 +2194,7 @@
                 "is_read_only": false,
                 "is_visible": true
               },
+              "field_name": null,
               "display_settings": {
                 "left": 20,
                 "top": 30,
@@ -2230,6 +2257,7 @@
             "DocumentProcessingFailed": true,
             "TemplateProcessingFailed": true,
             "SignerWhatsappFailed": true,
+            "SignerEmailFailed": true,
             "ContractRenewalNotice": true,
             "ContractExpiring": true,
             "ContractExpired": true,
@@ -2269,6 +2297,7 @@
             "DocumentProcessingFailed": true,
             "TemplateProcessingFailed": true,
             "SignerWhatsappFailed": true,
+            "SignerEmailFailed": true,
             "ContractRenewalNotice": true,
             "ContractExpiring": true,
             "ContractExpired": true,
@@ -2519,6 +2548,47 @@
         }
       },
       "oauth_scope": "documents:write"
+    },
+    {
+      "id": "signer_replacement_preview",
+      "method": "GET",
+      "path": "/documents/{documentId}/signers/{signerId}/replacement",
+      "api_key_only": true,
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": {
+          "documents": [
+            {
+              "id": "DOCUMENT_ID",
+              "name": "contrato.pdf"
+            }
+          ],
+          "channels": [
+            "Email"
+          ],
+          "credits": 0
+        }
+      }
+    },
+    {
+      "id": "replace_signer",
+      "method": "POST",
+      "path": "/documents/{documentId}/signers/{signerId}/replacement",
+      "api_key_only": true,
+      "body": {
+        "document_ids": [
+          "DOCUMENT_ID"
+        ],
+        "signer_id": "NEW_SIGNER_ID",
+        "reason": "Novo representante da empresa.",
+        "max_total_credits": 0
+      },
+      "response_model": {
+        "status": 200,
+        "message": "",
+        "data": []
+      }
     }
   ],
   "environments": {

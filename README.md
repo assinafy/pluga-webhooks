@@ -6,7 +6,7 @@ As receitas orientam a configuração manual na Pluga; o código TypeScript exec
 
 ## Instalação e ambientes
 
-Use Node.js 26 LTS atualizado. Também são suportados Node.js 22.23.4+, 24.22.1+ e 26.12.1+; a CI testa as três linhas. TypeScript 7 é dependência de desenvolvimento.
+Use Node.js 26 LTS atualizado. Também são suportados Node.js 22.24.0+, 24.24.0+ e 26.15.0+; a CI testa as três linhas. TypeScript 7 é dependência de desenvolvimento.
 
 ```sh
 npm ci
@@ -57,7 +57,7 @@ flowchart TD
 
 ### 1. Crie ou reutilize signatários
 
-Consulte `GET /accounts/ACCOUNT_ID/signers` antes de criar. `POST /accounts/ACCOUNT_ID/signers` aceita `full_name` e, opcionalmente, `email`, `whatsapp_phone_number` E.164 e `government_id` CPF/CNPJ. Criar o contato não envia convite.
+Consulte `GET /accounts/ACCOUNT_ID/signers` antes de criar. `POST /accounts/ACCOUNT_ID/signers` aceita `full_name` e, opcionalmente, `email`, `whatsapp_phone_number` E.164 e `government_id` CPF/CNPJ. Criar o contato não envia convite. Informe `idempotency_key` para poder repetir a mesma criação sem duplicar o contato.
 
 ```js
 const signer = await runAction('create_signer', client, {
@@ -67,7 +67,7 @@ const signer = await runAction('create_signer', client, {
 
 ### 2. Prepare e envie o documento
 
-Para um modelo `Ready`, mapeie cada papel Signer exatamente uma vez, CopyReceiver quando necessário e todos os campos Editor. A criação retorna `uploaded` com `assignment: null` e termina de processar em segundo plano. Use `idempotency_key` persistente por documento pretendido e `max_total_credits` da estimativa para limitar a cobrança.
+Para um modelo `Ready`, mapeie cada papel Signer com um ou mais contatos, CopyReceiver quando necessário e todos os campos Editor. A criação retorna `uploaded` com `assignment: null` e termina de processar em segundo plano. Use `idempotency_key` persistente por documento pretendido e `max_total_credits` da estimativa para limitar a cobrança.
 
 ```js
 const sent = await runAction('create_document_from_template', client, {
@@ -85,7 +85,7 @@ form.set('file', new Blob([pdfBytes], { type: 'application/pdf' }), 'contrato.pd
 const uploaded = await client.upload(await client.accountPath('/documents'), form);
 ```
 
-Depois, chame `request_signatures` com `method: "virtual"` ou `"collect"`. O cliente recusa assignment existente, contatos de outro workspace, passos inválidos e placements fora da página.
+Depois, chame `request_signatures` com `method: "virtual"` ou `"collect"`. O cliente recusa assignment existente, contatos de outro workspace, passos inválidos e placements fora da página. Com `idempotency_key`, repetir a chamada devolve o assignment original sem reenviar nem cobrar.
 
 Para enviar vários PDFs juntos, aguarde `metadata_ready` em todos e crie um envelope com chave persistida via `client.post(await client.accountPath('/envelopes'), body, savedKey)`. Cada documento mantém sua assinatura e certificado. Consulte [fluxo e payloads de envelopes](docs/ENVELOPES.md).
 
@@ -102,7 +102,7 @@ Para enviar depois, acrescente `send_at` ao pedido e use [agendamento](docs/API.
 
 Escolha um canal em `notification_methods` ou deixe a API inferir o canal. Em assignments, modelos e envelopes, `sign_as` registra a capacidade jurídica (`Witness`, `Party`, `Buyer` etc.); omissão ou null equivale a `Sign`, e GET `/documents/DOCUMENT_ID/signer-capacities` confirma o valor efetivo. Certificado digital não funciona com `collect` nem com modelo que tenha campos Signer posicionados. `embedded: true` aceita Email/Whatsapp e usa sessão curta em iframe, emitida pelo backend com API key. Na biometria, a captura consentida ocorre na interface da Assinafy; não envie imagens no payload. `InReview` pode levar o documento a `pending_identity_review` até aprovação ou rejeição.
 
-Em `request_signatures`, configure `copy_receiver_ids` para cópias e `approvers` para aprovação antes da assinatura. `reminder` controla lembretes, `allow_handoff` permite transferência e `require_scroll_to_end` exige percorrer o documento. Para a mesma pessoa assinar em duas capacidades, veja [regras e campos](docs/API.md#prazos-contatos-e-ordem-de-assinatura).
+Em `request_signatures`, configure `copy_receiver_ids` para cópias e `approvers` para aprovação antes da assinatura. `reminder` controla lembretes, `allow_handoff` permite transferência, `require_scroll_to_end` exige percorrer o documento e `require_signature_image` exige a imagem da assinatura. Em planos pagos, `hide_signers` oculta os signatários uns dos outros e o remetente pode [substituir quem ainda não assinou](docs/API.md#substituição-de-signatário). Para a mesma pessoa assinar em duas capacidades, veja [regras e campos](docs/API.md#prazos-contatos-e-ordem-de-assinatura).
 
 Para [Embed](docs/API.md#assinatura-incorporada), registre a origem do site, solicite a assinatura com `embedded: true` e emita uma sessão por abertura do iframe. A URL expira em cinco minutos. Confirme o resultado consultando o documento.
 
@@ -120,7 +120,7 @@ const event = normalizeEvent(JSON.parse(rawBody), accountId, request.headers.get
 
 Para trocar a chave com transição de 24 horas, use `rotateWebhookSecret(client, endpointId, { keep_previous: true })` e guarde o novo segredo. Verifique o corpo original e os headers `webhook-id`, `webhook-timestamp` e `webhook-signature`. Reserve `event.deduplication_key` atomicamente antes de efeitos repetíveis; o helper não mantém armazenamento. Se a Pluga não expuser corpo e headers originais, verifique em um receptor próprio antes de encaminhar.
 
-Eventos podem repetir e chegar fora de ordem. `document_ready` ocorre após certificação e revisões exigidas; `signer_signed_document` representa uma assinatura individual. `document_expiring`, `document_expired`, `signature_reminder_sent`, `signature_request_delivered`, `signature_request_opened` e `signature_request_delivery_failed` também identificam o documento; o normalizador não repassa dados de contato do payload. Sempre confirme `object.id` por GET autenticado.
+Eventos podem repetir e chegar fora de ordem. `document_ready` ocorre após certificação e revisões exigidas; `signer_signed_document` representa uma assinatura individual. `document_expiring`, `document_expired`, `signature_reminder_sent`, `signature_request_delivered`, `signature_request_opened`, `signature_request_delivery_failed`, `document_approved`, `approval_rejected`, `signer_handoff` e `signer_replaced` também identificam o documento; o normalizador não repassa dados de contato do payload. Sempre confirme `object.id` por GET autenticado.
 
 ### 5. Confirme e baixe
 
